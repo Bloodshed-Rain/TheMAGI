@@ -26,8 +26,10 @@ import type { CornermanLiveEvent as LiveEvent } from "../cornermanLiveEvents";
 import type { ProviderId as LlmProviderId } from "../llm";
 import type { ProviderSpeechEvent, ProviderSpeechRequest } from "../providerVoice";
 import type { PlayBounds, PlayStatus, PlayCoachingSetup } from "../playMode";
+import type { PlayRecord } from "../playRecord";
 import type { PlayInputSample, PlayInputStatus } from "../playInput";
 import type { PlayCursor } from "../playEdgePeek";
+import type { ObsActionResult, ObsStatus } from "../obsRemote";
 import type { ChatGPTStatus, ChatGPTModel } from "../chatgptTypes";
 
 declare global {
@@ -75,6 +77,8 @@ declare global {
       chatgptUsage: () => Promise<void>;
       playCoachingSetup: () => Promise<PlayCoachingSetup>;
       playPrepareCoaching: () => Promise<PlayCoachingSetup>;
+      playRecord: () => Promise<PlayRecord>;
+      playRecordReset: () => Promise<PlayRecord>;
       playStatus: () => Promise<PlayStatus>;
       playStart: (bounds: PlayBounds) => Promise<PlayStatus>;
       playShow: (bounds: PlayBounds) => Promise<PlayStatus>;
@@ -87,6 +91,13 @@ declare global {
       playInputWatch: (watching: boolean) => Promise<PlayInputStatus>;
       onPlayInput: (callback: (samples: PlayInputSample[]) => void) => () => void;
       onPlayInputStatus: (callback: (status: PlayInputStatus) => void) => () => void;
+      obsStatus: () => Promise<ObsStatus>;
+      /** Scene names from the connected OBS; rejects when OBS is not connected. */
+      obsScenes: () => Promise<string[]>;
+      obsSaveReplay: () => Promise<ObsActionResult>;
+      /** Build or refresh the "MAGI" scene in the connected OBS. Never throws: the result says how it went. */
+      obsSetupScene: () => Promise<ObsActionResult>;
+      onObsStatus: (callback: (status: ObsStatus) => void) => () => void;
       setupStatus: () => Promise<import("../setupStatus").SetupStatus>;
       loadConfig: () => Promise<any>;
       saveConfig: (config: any) => Promise<any>;

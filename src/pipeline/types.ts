@@ -481,6 +481,7 @@ export type {
   ThrowDIRecord,
   RecoverySpan,
   ShieldBlockRecord,
+  ItemHitRecord,
   WhiffEvent,
 } from "./frameEvents.js";
 

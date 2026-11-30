@@ -9,11 +9,13 @@ import {
   SlidersHorizontal,
   Trash2,
   UserCircle,
+  Video,
   Volume2,
   Zap,
 } from "lucide-react";
 import { Card } from "../components/ui/Card";
 import { ChatGPTConnection } from "../components/ChatGPTConnection";
+import { ObsSettings, type ObsConfigFields } from "../components/ObsSettings";
 import { LiquidAppearanceControls } from "../components/LiquidAppearanceControls";
 import { PROVIDERS, PROVIDER_BY_ID, type ProviderId } from "../../llmProviders";
 import { useGlobalStore, type Density } from "../stores/useGlobalStore";
@@ -30,7 +32,7 @@ import { PROVIDER_VOICE_OPTIONS, type CornermanVoiceBackend } from "../../provid
 import { createHybridCornermanSpeechAdapter, type CornermanSpeechAdapter } from "../utils/cornermanSpeech";
 
 /** Config as returned by the main process — apiKeys are redacted to booleans */
-interface Config {
+interface Config extends ObsConfigFields {
   targetPlayer: string | null;
   connectCode: string | null;
   replayFolder: string | null;
@@ -77,7 +79,16 @@ interface FetchedModel {
   provider: ProviderId;
 }
 
-type SettingsSectionId = "play" | "profile" | "interface" | "cornerman" | "replays" | "playback" | "ai" | "data";
+type SettingsSectionId =
+  | "play"
+  | "obs"
+  | "profile"
+  | "interface"
+  | "cornerman"
+  | "replays"
+  | "playback"
+  | "ai"
+  | "data";
 
 const SETTINGS_SECTIONS: {
   id: SettingsSectionId;
@@ -88,6 +99,7 @@ const SETTINGS_SECTIONS: {
   { id: "profile", label: "Profile", description: "Tag and connect code", icon: UserCircle },
   { id: "interface", label: "Interface", description: "Theme and density", icon: Palette },
   { id: "play", label: "Play Mode settings", description: "Game paths & Cornerman", icon: Gamepad2 },
+  { id: "obs", label: "OBS", description: "Overlays & remote control", icon: Video },
   { id: "cornerman", label: "Cornerman", description: "Coaching, alerts, voice", icon: Bell },
   { id: "replays", label: "Replays", description: "Folder and imports", icon: FolderOpen },
   { id: "playback", label: "Playback", description: "Dolphin and ISO", icon: Gamepad2 },
@@ -100,6 +112,11 @@ const SETTINGS_SECTION_COPY: Record<SettingsSectionId, { eyebrow: string; title:
     eyebrow: "Play",
     title: "Play Mode settings",
     description: "Slippi Netplay, your game image, and integrated Cornerman coaching.",
+  },
+  obs: {
+    eyebrow: "Stream",
+    title: "OBS",
+    description: "Stream overlays for OBS browser sources, replay-buffer saves, and scene switching.",
   },
   profile: {
     eyebrow: "Account",
@@ -221,6 +238,8 @@ export function Settings({ onImport }: SettingsProps) {
   });
   // Write-only key inputs — never populated from main process
   const [keyEdits, setKeyEdits] = useState<Partial<Record<ProviderId, string>>>({});
+  // Write-only too: undefined = untouched, null = remove the saved password, text = replace it.
+  const [obsPassword, setObsPassword] = useState<string | null | undefined>(undefined);
   const [saved, setSaved] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -243,9 +262,10 @@ export function Settings({ onImport }: SettingsProps) {
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voicePreviewStatus, setVoicePreviewStatus] = useState<string | null>(null);
   const voicePreviewAdapter = useRef<CornermanSpeechAdapter | null>(null);
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>(() =>
-    new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("section") === "play" ? "play" : "profile",
-  );
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
+    const section = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("section");
+    return section === "play" || section === "obs" ? section : "profile";
+  });
   const setWatcherActive = useGlobalStore((state) => state.setWatcherActive);
   const colorMode = useGlobalStore((state) => state.colorMode);
   const setColorMode = useGlobalStore((state) => state.setColorMode);
@@ -360,14 +380,19 @@ export function Settings({ onImport }: SettingsProps) {
         if (val && val.trim()) updatedKeys[pid as ProviderId] = val.trim();
       }
       if (Object.keys(updatedKeys).length > 0) payload.apiKeys = updatedKeys;
-      await window.clippi.saveConfig(payload);
+      // Same for the OBS password: what was loaded is a presence flag, never the password.
+      delete payload.obsRemotePassword;
+      if (obsPassword !== undefined) payload.obsRemotePassword = obsPassword;
+      const stored = await window.clippi.saveConfig(payload);
+      setConfig((current) => ({ ...current, obsRemotePassword: stored?.obsRemotePassword ? true : null }));
+      setObsPassword(undefined);
       setKeyEdits({});
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err: unknown) {
       setImportStatus(`Error saving: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [config, keyEdits]);
+  }, [config, keyEdits, obsPassword]);
 
   const setActiveProvider = (p: ProviderId) => setConfig({ ...config, activeProvider: p });
   const setProviderModel = (p: ProviderId, modelId: string | null) =>
@@ -1059,6 +1084,15 @@ export function Settings({ onImport }: SettingsProps) {
                   under Cornerman.
                 </p>
               </Card>
+            )}
+
+            {activeSection === "obs" && (
+              <ObsSettings
+                config={config}
+                onChange={(patch) => setConfig((current) => ({ ...current, ...patch }))}
+                password={obsPassword}
+                onPassword={setObsPassword}
+              />
             )}
 
             {activeSection === "playback" && (

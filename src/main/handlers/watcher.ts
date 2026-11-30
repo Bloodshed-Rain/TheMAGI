@@ -3,6 +3,7 @@ import { watchReplays } from "../../watcher.js";
 import { getGameHighlights } from "../../db.js";
 import { getMainWindow, getFileWatcher, setFileWatcher, getImportListener } from "../state.js";
 import { type SafeHandleFn, validatePath } from "../ipc.js";
+import { publishLiveFeed } from "../liveFeed.js";
 
 /** Desktop notification when an imported game recorded highlights. Shared by
  *  the folder watcher and Cornerman's live-completion import. */
@@ -41,6 +42,7 @@ export function startReplayWatcher(replayFolder: string, targetPlayer: string): 
           skipped: result.skipped,
           gameId: result.gameId,
         });
+        if (!result.skipped) publishLiveFeed({ type: "recordChanged" });
 
         // Fan out the full payload (incl. gameResult) to the in-process listener (Cornerman).
         try {

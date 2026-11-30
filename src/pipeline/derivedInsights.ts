@@ -2,8 +2,12 @@ import { type FramesType, type StatsType, type ConversionType, type StockType } 
 
 import type { DerivedInsights, HabitProfile } from "./types.js";
 import type { GameFrameEvents, HabitInstance, HabitSituation, PlayerSlot } from "./frameEvents.js";
-import { ratio, entropy, frameToTimestamp, moveIdToName, getMoveName } from "./helpers.js";
+import { ratio, entropy, frameToTimestamp } from "./helpers.js";
 import { isOffstageKill } from "./killEvidence.js";
+import { hitLabel } from "./gameEvidence.js";
+
+/** Names one hit of a conversion; item hits are named by the item that dealt them (gameEvidence.hitLabel). */
+type HitNamer = (conversion: ConversionType, move: { frame: number; moveId: number }) => string;
 
 // ── Derived insights ──────────────────────────────────────────────────
 
@@ -68,6 +72,7 @@ function findBestConversion(
   conversions: ConversionType[],
   playerIndex: number,
   opponentIndex: number,
+  nameHit: HitNamer,
 ): DerivedInsights["bestConversion"] {
   // conversion.playerIndex = victim. My best conversion = opponent is victim.
   const playerConvs = conversions.filter((c) => c.playerIndex === opponentIndex && c.moves.length > 0);
@@ -93,8 +98,9 @@ function findBestConversion(
     };
   }
 
+  const bestConversion = best;
   return {
-    moves: best.moves.map((m) => moveIdToName[m.moveId] ?? getMoveName(m.moveId)),
+    moves: bestConversion.moves.map((m) => nameHit(bestConversion, m)),
     totalDamage: Math.round(bestDmg),
     startPercent: Math.round(best.startPercent),
     endedInKill: best.didKill,
@@ -106,6 +112,7 @@ function findWorstMissedPunish(
   conversions: ConversionType[],
   playerIndex: number,
   opponentIndex: number,
+  nameHit: HitNamer,
 ): DerivedInsights["worstMissedPunish"] {
   // conversion.playerIndex = victim. My missed punish = opponent is victim but I did low damage.
   const playerConvs = conversions.filter((c) => c.playerIndex === opponentIndex && c.moves.length > 0);
@@ -131,7 +138,7 @@ function findWorstMissedPunish(
 
   const firstMove = worst.moves[0]!;
   return {
-    opener: moveIdToName[firstMove.moveId] ?? getMoveName(firstMove.moveId),
+    opener: nameHit(worst, firstMove),
     damageDealt: Math.round((worst.endPercent ?? worst.currentPercent) - worst.startPercent),
     opponentPercent: Math.round(worst.startPercent),
     timestamp: frameToTimestamp(worst.startFrame),
@@ -147,8 +154,16 @@ export function buildDerivedInsights(
   stageId: number,
   frameEvents: GameFrameEvents,
   playerSlot: PlayerSlot,
+  /** Character names by settings-order slot; lets an unidentified Peach item hit say so. */
+  characterBySlot?: [string, string],
 ): DerivedInsights {
   const playerStocks = stats.stocks.filter((s) => s.playerIndex === playerIndex);
+  const opponentSlot: PlayerSlot = playerSlot === 0 ? 1 : 0;
+  // conversion.playerIndex = victim ⇒ the other slot landed the hits.
+  const nameHit: HitNamer = (conversion, move) => {
+    const attackerSlot = conversion.playerIndex === opponentIndex ? playerSlot : opponentSlot;
+    return hitLabel(frameEvents, attackerSlot, move, characterBySlot?.[attackerSlot]);
+  };
 
   const afterKnockdown = buildHabitProfile(frameEvents.habits, playerSlot, "knockdown");
 
@@ -164,8 +179,8 @@ export function buildDerivedInsights(
     lastFrame,
   );
 
-  const bestConversion = findBestConversion(stats.conversions, playerIndex, opponentIndex);
-  const worstMissedPunish = findWorstMissedPunish(stats.conversions, playerIndex, opponentIndex);
+  const bestConversion = findBestConversion(stats.conversions, playerIndex, opponentIndex, nameHit);
+  const worstMissedPunish = findWorstMissedPunish(stats.conversions, playerIndex, opponentIndex, nameHit);
 
   // Build chronological timeline of key moments for timestamp-backed analysis
   const keyMoments: DerivedInsights["keyMoments"] = [];
@@ -174,7 +189,7 @@ export function buildDerivedInsights(
   for (const c of stats.conversions) {
     if (c.playerIndex === opponentIndex && c.didKill && c.moves.length > 0) {
       const lastMove = c.moves[c.moves.length - 1]!;
-      const moveName = moveIdToName[lastMove.moveId] ?? getMoveName(lastMove.moveId);
+      const moveName = nameHit(c, lastMove);
       const dmg = Math.round((c.endPercent ?? c.currentPercent) - c.startPercent);
       // Edgeguard kill = the final hit landed with the opponent already
       // offstage and they did not die off the top (killEvidence.ts). The
@@ -197,7 +212,7 @@ export function buildDerivedInsights(
   for (const c of stats.conversions) {
     if (c.playerIndex === playerIndex && c.didKill && c.moves.length > 0) {
       const lastMove = c.moves[c.moves.length - 1]!;
-      const moveName = moveIdToName[lastMove.moveId] ?? getMoveName(lastMove.moveId);
+      const moveName = nameHit(c, lastMove);
 
       // Measured DI: attach the stick-input verdict for this death when the
       // kill conversion lines up with a died stock record.
@@ -238,7 +253,7 @@ export function buildDerivedInsights(
     if (c.playerIndex === opponentIndex && c.moves.length > 0) {
       const dmg = (c.endPercent ?? c.currentPercent) - c.startPercent;
       if (dmg >= 40 && !c.didKill) {
-        const moves = c.moves.map((m) => moveIdToName[m.moveId] ?? getMoveName(m.moveId));
+        const moves = c.moves.map((m) => nameHit(c, m));
         const opener = moves[0] ?? "unknown";
         keyMoments.push({
           timestamp: frameToTimestamp(c.startFrame),
@@ -250,19 +265,19 @@ export function buildDerivedInsights(
     }
   }
 
-  // Low-yield openings: an opening at high % that did <15% and didn't kill.
+  // Openings at high % that did <15% and didn't kill.
   // Type kept as "missed_punish" for consumers; the text states only what was
   // observed — the data does not establish that a bigger punish was available.
   for (const c of stats.conversions) {
     if (c.playerIndex === opponentIndex && c.moves.length > 0 && c.startPercent >= 80 && !c.didKill) {
       const dmg = (c.endPercent ?? c.currentPercent) - c.startPercent;
       if (dmg < 15) {
-        const opener = moveIdToName[c.moves[0]!.moveId] ?? getMoveName(c.moves[0]!.moveId);
+        const opener = nameHit(c, c.moves[0]!);
         keyMoments.push({
           timestamp: frameToTimestamp(c.startFrame),
           frame: c.startFrame,
           type: "missed_punish",
-          description: `Low-yield opening: ${opener} with opponent at ${Math.round(c.startPercent)}% led to only ${Math.round(dmg)}% and no kill`,
+          description: `Opening that led to little: ${opener} with opponent at ${Math.round(c.startPercent)}% did ${Math.round(dmg)}% and did not take the stock`,
         });
       }
     }

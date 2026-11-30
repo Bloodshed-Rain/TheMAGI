@@ -30,6 +30,21 @@ export const CHARACTER_IMAGE_URLS: Record<string, string> = {
   "G&W": new URL("./assets/characters/gnw.png", import.meta.url).href,
 };
 
+/**
+ * Animated wireframes: a looping idle per character. A character listed here
+ * shows `poster` (the loop's first frame) wherever its wireframe is drawn and
+ * plays `loop` on the hero portrait and on a hovered tile; every other
+ * character keeps its still from CHARACTER_IMAGE_URLS. To add one, put
+ * `<name>.webp` (animated, transparent, lines in any color) and
+ * `<name>-poster.webp` in assets/characters/animated and add a line here.
+ */
+export const CHARACTER_ANIMATIONS: Record<string, { poster: string; loop: string }> = {
+  Marth: {
+    poster: new URL("./assets/characters/animated/marth-poster.webp", import.meta.url).href,
+    loop: new URL("./assets/characters/animated/marth.webp", import.meta.url).href,
+  },
+};
+
 // ── Character metadata ────────────────────────────────────────────────
 
 export const CHARACTER_META: Record<

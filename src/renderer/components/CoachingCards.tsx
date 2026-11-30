@@ -18,6 +18,7 @@ import {
   Target,
   Crosshair,
   TrendingUp,
+  Trophy,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -37,6 +38,8 @@ const SECTION_ICONS: Record<SectionType, LucideIcon> = {
   exploit: Crosshair,
   keep: ChevronsUp,
   "long-run": TrendingUp,
+  strengths: Trophy,
+  progress: TrendingUp,
   overview: Eye,
   highlights: ChevronsUp,
   lowlights: AlertTriangle,

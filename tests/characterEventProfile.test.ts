@@ -21,22 +21,25 @@ vi.mock("os", async (importOriginal) => {
 
 describe("character analytics page wiring", () => {
   const charactersSource = fs.readFileSync(path.resolve(__dirname, "../src/renderer/pages/Characters.tsx"), "utf-8");
+  // Every section of the character page is mounted on the page itself, never behind a tab.
   const modules = [
-    "IdentityCard",
-    "FormStrip",
-    "PunishEconomy",
-    "HabitLedger",
-    "RecoveryMatrix",
-    "DeathReport",
-    "StageCard",
-    "TriviaCard",
-  ];
+    ["CharacterTop", ["CharacterIdentity", "ReadCard", "FormRadarCard"]],
+    [
+      "CharacterSections",
+      ["NeutralCards", "PunishCards", "PressureCards", "OffstageCards", "DeathsCards", "MatchupCards", "TotalsStrip"],
+    ],
+  ] as const;
 
   it("mounts every character analytics module", () => {
-    for (const moduleName of modules) {
-      expect(charactersSource).toContain(`./characters/${moduleName}`);
-      expect(charactersSource).toContain(`<${moduleName}`);
+    for (const [file, components] of modules) {
+      expect(charactersSource).toContain(`./characters/${file}`);
+      for (const component of components) expect(charactersSource).toContain(`<${component}`);
     }
+  });
+
+  it("renders one section per entry in CHARACTER_SECTIONS", () => {
+    expect(charactersSource).toContain("CHARACTER_SECTIONS.map");
+    expect(charactersSource).toContain("<SectionShell");
   });
 });
 
@@ -102,6 +105,7 @@ import {
   insertWhiffEvents,
   insertHabitInstances,
   getCharacterEventProfile,
+  getCharacterGameStats,
   getPatternData,
   setGameEventsVersion,
   type InsertGameParams,
@@ -857,6 +861,37 @@ function orderedLists(character: string) {
 }
 
 const moveLabel = (id: number, count: number) => `${moveIdToName[id]}:${count}`;
+
+describe("getCharacterGameStats", () => {
+  it("returns each game's id, result and opponent, newest first, for that character only", () => {
+    const older = seedGame({
+      playerCharacter: "Peach",
+      opponentCharacter: "Sheik",
+      opponentTag: "OLDER",
+      result: "loss",
+      playedAt: "2026-08-01 10:00:00",
+    });
+    seedStats(older);
+    const newer = seedGame({
+      playerCharacter: "Peach",
+      opponentCharacter: "Falco",
+      opponentTag: "NEWER",
+      result: "win",
+      playedAt: "2026-08-02 10:00:00",
+    });
+    seedStats(newer);
+
+    const rows = getCharacterGameStats("Peach");
+    expect(rows.map((r) => r.gameId)).toEqual([newer, older]);
+    expect(rows.map((r) => r.result)).toEqual(["win", "loss"]);
+    expect(rows.map((r) => r.opponentCharacter)).toEqual(["Falco", "Sheik"]);
+    expect(rows.map((r) => r.opponentTag)).toEqual(["NEWER", "OLDER"]);
+  });
+
+  it("returns nothing for a character with no games", () => {
+    expect(getCharacterGameStats("Bowser")).toEqual([]);
+  });
+});
 
 describe("row order is independent of the query plan", () => {
   beforeAll(() => {

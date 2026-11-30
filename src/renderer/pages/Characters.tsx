@@ -1,32 +1,51 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
-import { motion, type MotionStyle } from "framer-motion";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import { useLocation } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import {
   useCharacterList,
   useCharacterMatchups,
   useCharacterSignatureStats,
   useCharacterGameStats,
+  useCharacterStageStats,
+  useCharacterEventProfile,
 } from "../hooks/queries";
-import { CharacterMoves } from "./characters/CharacterMoves";
 import "../styles/character-detail.css";
 import { Card } from "../components/ui/Card";
-import { DataTable } from "../components/ui/DataTable";
 import { WinrateBar } from "../components/ui/WinrateBar";
 import { EmptyState } from "../components/ui/EmptyState";
-import { computeRadarStats, type RadarGameStats, type RadarStats } from "../radarStats";
+import { computeRadarStats, type RadarGameStats } from "../radarStats";
 import { CharacterCardImage } from "../components/CharacterArt";
 import { CHARACTER_IMAGE_URLS, CHARACTER_META, DEFAULT_META } from "../characterMeta";
+import { CHARACTER_SECTIONS, type CharacterSectionId } from "../../characterRead";
+import { CharacterIdentity, FormRadarCard, ReadCard } from "./characters/CharacterTop";
+import {
+  DeathsCards,
+  MatchupCards,
+  NeutralCards,
+  OffstageCards,
+  PressureCards,
+  PunishCards,
+  SectionShell,
+  TotalsStrip,
+} from "./characters/CharacterSections";
+import {
+  MATCHUP_TRUST_MIN,
+  STAGE_TRUST_MIN,
+  average,
+  deathsLede,
+  matchupsLede,
+  metricValues,
+  neutralLede,
+  offstageLede,
+  pressureLede,
+  punishLede,
+  type CharacterGameRow,
+  type RecordRow,
+} from "./characters/ledes";
+import { accentVars } from "./characters/shared";
 
-const PlayerRadar = lazy(() => import("../components/RadarChart").then((m) => ({ default: m.PlayerRadar })));
 const CoachingModal = lazy(() => import("../components/CoachingModal").then((m) => ({ default: m.CoachingModal })));
-const IdentityCard = lazy(() => import("./characters/IdentityCard").then((m) => ({ default: m.IdentityCard })));
-const FormStrip = lazy(() => import("./characters/FormStrip").then((m) => ({ default: m.FormStrip })));
-const PunishEconomy = lazy(() => import("./characters/PunishEconomy").then((m) => ({ default: m.PunishEconomy })));
-const HabitLedger = lazy(() => import("./characters/HabitLedger").then((m) => ({ default: m.HabitLedger })));
-const RecoveryMatrix = lazy(() => import("./characters/RecoveryMatrix").then((m) => ({ default: m.RecoveryMatrix })));
-const DeathReport = lazy(() => import("./characters/DeathReport").then((m) => ({ default: m.DeathReport })));
-const StageCard = lazy(() => import("./characters/StageCard").then((m) => ({ default: m.StageCard })));
-const TriviaCard = lazy(() => import("./characters/TriviaCard").then((m) => ({ default: m.TriviaCard })));
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -259,44 +278,6 @@ function aggregateSignatureStats(rawStats: any[], characterName?: string): Signa
     });
 }
 
-// ── Helpers: aggregate per-game CharacterGameStat rows ──────────────
-
-function avgField(rows: any[], field: string): number {
-  if (!rows || rows.length === 0) return 0;
-  let sum = 0;
-  let n = 0;
-  for (const r of rows) {
-    const v = r?.[field];
-    if (typeof v === "number" && Number.isFinite(v)) {
-      sum += v;
-      n += 1;
-    }
-  }
-  return n > 0 ? sum / n : 0;
-}
-
-const RADAR_AXIS_LABELS: Record<keyof RadarStats, string> = {
-  neutral: "Neutral",
-  punish: "Punish",
-  techSkill: "Execution",
-  defense: "Defense",
-  edgeguard: "Edgeguard",
-  consistency: "Consistency",
-  mixups: "Mixups",
-  diQuality: "DI",
-};
-
-function rankRadarAxes(
-  stats: RadarStats,
-  direction: "strongest" | "lowest",
-  count: number,
-): Array<{ key: keyof RadarStats; label: string; value: number }> {
-  return (Object.keys(RADAR_AXIS_LABELS) as Array<keyof RadarStats>)
-    .map((key) => ({ key, label: RADAR_AXIS_LABELS[key], value: stats[key] }))
-    .sort((a, b) => (direction === "strongest" ? b.value - a.value : a.value - b.value))
-    .slice(0, count);
-}
-
 // ── Page ─────────────────────────────────────────────────────────────
 
 export function Characters({ refreshKey: _ }: { refreshKey: number }) {
@@ -307,6 +288,8 @@ export function Characters({ refreshKey: _ }: { refreshKey: number }) {
     const requested = (location.state as { character?: unknown } | null)?.character;
     return typeof requested === "string" && requested in CHARACTER_META ? requested : null;
   });
+  // The tile under the pointer or keyboard focus: the only one whose animated wireframe plays.
+  const [hotTile, setHotTile] = useState<string | null>(null);
 
   useEffect(() => {
     const listener = (e: Event) => {
@@ -387,10 +370,19 @@ export function Characters({ refreshKey: _ }: { refreshKey: number }) {
               key={c.character}
               className={`card character-tile${unplayed ? " character-tile-unplayed" : ""}`}
               onClick={() => setSelected(c.character)}
+              onPointerEnter={() => setHotTile(c.character)}
+              onPointerLeave={() => setHotTile((hot) => (hot === c.character ? null : hot))}
+              onFocus={() => setHotTile(c.character)}
+              onBlur={() => setHotTile((hot) => (hot === c.character ? null : hot))}
             >
               <div className="character-tile-art">
                 {CHARACTER_IMAGE_URLS[c.character] ? (
-                  <CharacterCardImage character={c.character} idle={!unplayed} scanColor={meta.color} />
+                  <CharacterCardImage
+                    character={c.character}
+                    idle={!unplayed}
+                    scanColor={meta.color}
+                    playing={hotTile === c.character}
+                  />
                 ) : (
                   <div className="character-tile-emoji">{meta.emoji}</div>
                 )}
@@ -430,28 +422,29 @@ function CharacterDetail({
 }) {
   const meta = CHARACTER_META[character] ?? DEFAULT_META;
   const { data: matchupData } = useCharacterMatchups(character);
-  const matchups = matchupData ?? [];
+  const { data: stageData } = useCharacterStageStats(character);
   const { data: signature } = useCharacterSignatureStats(character);
   const { data: gameStats, isLoading: statsLoading } = useCharacterGameStats(character);
+  const { data: profile } = useCharacterEventProfile(character);
   const [coachOpen, setCoachOpen] = useState(false);
-  const [view, setView] = useState("overview");
-  const [selectedTechnique, setSelectedTechnique] = useState<string | null>(null);
 
-  const gameStatRows = useMemo<RadarGameStats[]>(() => (Array.isArray(gameStats) ? gameStats : []), [gameStats]);
-  const totalGames = gameStatRows.length;
-  const radarStats = useMemo(() => computeRadarStats(gameStatRows), [gameStatRows]);
-  const radarStrengths = useMemo(() => rankRadarAxes(radarStats, "strongest", 3), [radarStats]);
-  const radarTargets = useMemo(() => rankRadarAxes(radarStats, "lowest", 2), [radarStats]);
+  // Newest first, as getCharacterGameStats returns them.
+  const gameRows = useMemo<CharacterGameRow[]>(() => (Array.isArray(gameStats) ? gameStats : []), [gameStats]);
+  const totalGames = gameRows.length;
+  const radarRows = gameRows as unknown as RadarGameStats[];
+  const radarStats = useMemo(() => computeRadarStats(radarRows), [radarRows]);
 
-  const heroStats: Array<[string, string]> =
-    totalGames > 0
-      ? [
-          ["Winning the first hit", `${(avgField(gameStatRows, "neutralWinRate") * 100).toFixed(1)}%`],
-          ["Combos extended", `${(avgField(gameStatRows, "conversionRate") * 100).toFixed(0)}%`],
-          ["L-cancel success", `${(avgField(gameStatRows, "lCancelRate") * 100).toFixed(0)}%`],
-          ["Openings per stock", avgField(gameStatRows, "openingsPerKill").toFixed(1)],
-        ]
-      : [];
+  const figures = useMemo(() => {
+    const oldestFirst = [...gameRows].reverse();
+    const neutral = metricValues(oldestFirst, "neutralWinRate");
+    return {
+      neutralOldestFirst: neutral,
+      neutral: average(neutral),
+      conversionRate: average(metricValues(oldestFirst, "conversionRate")),
+      damagePerOpening: average(metricValues(oldestFirst, "avgDamagePerOpening")),
+      openingsPerKill: average(metricValues(oldestFirst, "openingsPerKill")),
+    };
+  }, [gameRows]);
 
   const signatureStats = useMemo<SignatureStat[]>(() => {
     if (!signature) return [];
@@ -459,15 +452,38 @@ function CharacterDetail({
     return aggregateSignatureStats(rawArray, character);
   }, [signature, character]);
 
+  const stages = useMemo<RecordRow[]>(
+    () =>
+      ((stageData ?? []) as Array<{ stage: string; gamesPlayed: number; wins: number; losses: number }>)
+        .filter((s) => (s.gamesPlayed ?? 0) > 0)
+        .map((s) => ({ name: s.stage, gamesPlayed: s.gamesPlayed, wins: s.wins, losses: s.losses })),
+    [stageData],
+  );
+  const matchups = useMemo<RecordRow[]>(
+    () =>
+      (
+        (matchupData ?? []) as Array<{ opponentCharacter: string; gamesPlayed: number; wins: number; losses: number }>
+      ).map((m) => ({ name: m.opponentCharacter, gamesPlayed: m.gamesPlayed ?? 0, wins: m.wins, losses: m.losses })),
+    [matchupData],
+  );
+
+  const jumpTo = useCallback((section: CharacterSectionId) => {
+    document.getElementById(`char-${section}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, []);
+
+  const backButton = (
+    <button className="btn btn-ghost" type="button" onClick={onBack}>
+      <ArrowLeft size={14} aria-hidden="true" /> Characters
+    </button>
+  );
+
   // Unplayed character: no stats to show and nothing useful to coach on.
-  // Render an empty state and skip the "Analyze Matchup" CTA so CoachingModal
-  // never auto-fires a wasted LLM analysis on a character with zero games.
+  // Render an empty state and skip the coaching button and the read, so no AI
+  // call is ever spent on a character with zero games.
   if (!statsLoading && totalGames === 0) {
     return (
-      <div>
-        <button className="btn btn-ghost" onClick={onBack} style={{ marginBottom: 20 }}>
-          &larr; All Characters
-        </button>
+      <div className="char-page">
+        <div className="char-topbar">{backButton}</div>
         <Card tone="chrome-plate">
           <EmptyState
             icon={
@@ -478,327 +494,124 @@ function CharacterDetail({
               )
             }
             title={`No ${character} games yet`}
-            sub={`You haven't played ${character} yet — import replays to see stats and matchups.`}
+            sub={`You have not played ${character} yet. Import replays to see stats and matchups.`}
           />
         </Card>
       </div>
     );
   }
 
-  const flankStats = [...signatureStats]
-    .sort((a, b) => Number(Boolean(b.highlight)) - Number(Boolean(a.highlight)))
-    .slice(0, 4);
-  const showTechnique = (key: string) => {
-    setSelectedTechnique(key);
-    setView("moves");
-    requestAnimationFrame(() =>
-      document.querySelector(".character-detail-nav")?.scrollIntoView({ block: "start", behavior: "smooth" }),
+  if (statsLoading) {
+    return (
+      <div className="char-page" aria-busy="true">
+        <div className="char-topbar">{backButton}</div>
+        <div className="card dash-skeleton-card" aria-hidden="true">
+          <span className="anim-shimmer skeleton-line" style={{ width: 160 }} />
+          <span className="anim-shimmer skeleton-line" style={{ width: "62%" }} />
+          <span className="anim-shimmer skeleton-line" style={{ width: "48%" }} />
+        </div>
+      </div>
     );
-  };
-  const metricHelp: Record<string, string> = {
-    "Winning the first hit": "The share of neutral openings you won in these games.",
-    "Combos extended": "The share of openings that Slippi records as successful conversions.",
-    "L-cancel success": "Successful L-cancels divided by recorded L-cancel attempts.",
-    "Openings per stock": "Separate openings needed to take a stock. Lower means fewer openings per stock.",
-  };
+  }
+
   const summaryGames = summary?.gamesPlayed ?? totalGames;
-  const summaryWins = summary?.wins ?? 0;
-  const summaryLosses = summary?.losses ?? 0;
-  const summaryDecisions = summaryWins + summaryLosses;
-  const summaryWinRate = summary?.winRate ?? (summaryDecisions > 0 ? summaryWins / summaryDecisions : 0);
+  const ledes: Record<CharacterSectionId, string | null> = {
+    neutral: neutralLede(figures.neutral, profile?.whiffs.exposure),
+    punish: punishLede(figures.openingsPerKill, totalGames, profile?.conversions.killMoves),
+    pressure: pressureLede(profile?.habits),
+    offstage: offstageLede(profile?.recovery),
+    deaths: deathsLede(profile?.deaths),
+    matchups: matchupsLede(summaryGames, matchups, stages),
+  };
+  const lostStocks = profile?.deaths.total ?? 0;
+  const ownRecoveries = profile?.recovery.ownSpans ?? 0;
+  const descriptions: Record<CharacterSectionId, string> = {
+    neutral: "Who gets the first hit, and what happens when an attack misses or lands on shield.",
+    punish:
+      "What you do with an opening, the combos you land, and how you finish off stage. Every clip is one click from here.",
+    pressure:
+      "What you pick when you are knocked down, on the ledge or in shield, and how often each pick gets punished.",
+    offstage: `Your ${ownRecoveries.toLocaleString("en-US")} ${ownRecoveries === 1 ? "recovery" : "recoveries"}: the route you took and what it cost.`,
+    deaths: `The ${lostStocks.toLocaleString("en-US")} ${lostStocks === 1 ? "stock" : "stocks"} you lost as ${character}: the hit, your DI on it, and what you still had.`,
+    matchups: `Dimmed rows have fewer than ${STAGE_TRUST_MIN} games on a stage or ${MATCHUP_TRUST_MIN} in a matchup.`,
+  };
+  const cards: Record<CharacterSectionId, ReactNode> = {
+    neutral: (
+      <NeutralCards neutralOldestFirst={figures.neutralOldestFirst} avgNeutral={figures.neutral} profile={profile} />
+    ),
+    punish: (
+      <PunishCards
+        character={character}
+        games={totalGames}
+        averages={{
+          conversionRate: figures.conversionRate,
+          damagePerOpening: figures.damagePerOpening,
+          openingsPerKill: figures.openingsPerKill,
+        }}
+        moveStats={signatureStats}
+        profile={profile}
+      />
+    ),
+    pressure: <PressureCards profile={profile} />,
+    offstage: <OffstageCards profile={profile} />,
+    deaths: <DeathsCards profile={profile} />,
+    matchups: <MatchupCards stages={stages} matchups={matchups} />,
+  };
 
   return (
-    <div>
-      <button className="btn btn-ghost" onClick={onBack} style={{ marginBottom: 20 }}>
-        &larr; All Characters
-      </button>
+    <motion.div className="char-page" style={accentVars(meta.color, meta.glowColor)}>
+      <div className="char-topbar">
+        {backButton}
+        <button className="btn btn-primary" type="button" onClick={() => setCoachOpen(true)}>
+          Get coaching
+        </button>
+      </div>
 
-      <Card
-        tone="chrome-plate"
-        className="character-hero-banner"
-        style={{ "--char-color": meta.color, "--char-glow": meta.glowColor } as MotionStyle}
-        specular
-      >
-        <div className="character-hero-head">
-          <div className="character-hero-identity">
-            <div className="character-hero-eyebrow">Your character</div>
-            <div className="character-hero-title-row">
-              <h2>{character}</h2>
-              <span className="character-hero-games mono">
-                {summaryGames} {summaryGames === 1 ? "game" : "games"}
-              </span>
-            </div>
-            {summaryDecisions > 0 && (
-              <div className="character-hero-record mono">
-                <span className="character-hero-wins">{summaryWins}W</span>
-                <span aria-hidden="true">–</span>
-                <span className="character-hero-losses">{summaryLosses}L</span>
-                <span className="character-hero-record-divider" aria-hidden="true">
-                  •
-                </span>
-                <span>{(summaryWinRate * 100).toFixed(1)}% win rate</span>
-              </div>
-            )}
-          </div>
-          {!statsLoading && totalGames > 0 && (
-            <button className="btn btn-primary character-hero-cta" onClick={() => setCoachOpen(true)}>
-              Get coaching
-            </button>
-          )}
-        </div>
+      <CharacterIdentity
+        character={character}
+        color={meta.color}
+        glowColor={meta.glowColor}
+        emoji={meta.emoji}
+        games={summaryGames}
+        wins={summary?.wins ?? 0}
+        losses={summary?.losses ?? 0}
+        rows={gameRows}
+      />
 
-        <div className="character-hero-stage">
-          <div className="character-hero-art-xl" aria-hidden="true">
-            <CharacterCardImage character={character} variant="portrait" color={meta.color} idle />
-          </div>
-          {(["left", "right"] as const).map((side, index) => (
-            <div key={side} className={`character-hero-side character-hero-side--${side}`}>
-              {flankStats
-                .filter((_, i) => i % 2 === index)
-                .map((stat) => (
-                  <button
-                    key={stat.key}
-                    className="character-hero-stat"
-                    onClick={() => showTechnique(stat.key)}
-                    aria-label={`View ${stat.label} clips`}
-                  >
-                    <div className="character-hero-stat-value mono">
-                      {stat.value}
-                      {stat.suffix}
-                    </div>
-                    <div className="character-hero-stat-label">{stat.label}</div>
-                    <div className="character-hero-stat-detail">View action clips →</div>
-                  </button>
-                ))}
-            </div>
-          ))}
-        </div>
+      <div className="char-row">
+        <ReadCard character={character} games={totalGames} onJump={jumpTo} />
+        <FormRadarCard
+          character={character}
+          color={meta.color}
+          glowColor={meta.glowColor}
+          stats={radarStats}
+          games={radarRows}
+        />
+      </div>
 
-        {heroStats.length > 0 && (
-          <div className="character-hero-stripe">
-            {heroStats.map(([label, value]) => (
-              <details key={label} className="character-hero-stripe-cell character-hero-metric">
-                <summary>
-                  <span className="mono character-hero-stripe-value">{value}</span>
-                  <span className="character-hero-stripe-label">{label} +</span>
-                </summary>
-                <p>{metricHelp[label]}</p>
-              </details>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <nav className="character-detail-nav" aria-label="Character views">
-        {[
-          ["overview", "Overview"],
-          ["moves", "Character moves"],
-          ["details", "Details"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            className={`btn${view === id ? " btn-primary" : ""}`}
-            aria-pressed={view === id}
-            onClick={() => setView(id!)}
-          >
-            {label}
+      {/* Links that scroll: every section is on the page, nothing is hidden behind a tab. */}
+      <nav className="char-rail" aria-label="Sections">
+        {CHARACTER_SECTIONS.map((section, i) => (
+          <button key={section.id} type="button" className="btn btn-ghost" onClick={() => jumpTo(section.id)}>
+            {String(i + 1).padStart(2, "0")} {section.title}
           </button>
         ))}
       </nav>
-      <p className="character-detail-note">
-        Based on {totalGames} imported {character} games. The numbers above are averages per game. Small samples can
-        change quickly.
-      </p>
-      {view === "moves" && (
-        <CharacterMoves
-          key={`${character}:${selectedTechnique}`}
-          character={character}
-          stats={signatureStats}
-          selectedKey={selectedTechnique}
-        />
-      )}
-      {view === "overview" && (
-        <Suspense fallback={<p>Loading recent games…</p>}>
-          <div className="character-overview-focus">
-            <Card title="Start here">
-              <h3>Review one thing at a time</h3>
-              <p>
-                Watch a recent game and choose one habit to practice. Character moves helps you find your combos;
-                Details explains where you lose stocks and miss chances.
-              </p>
-              <button className="btn" onClick={() => setView("moves")}>
-                Find a combo to watch
-              </button>
-            </Card>
-            <Card title="What the numbers mean">
-              <dl className="character-metric-guide">
-                <dt>Winning the first hit</dt>
-                <dd>How often you win the start of an exchange.</dd>
-                <dt>Combos extended</dt>
-                <dd>How often an opening leads to more hits.</dd>
-                <dt>L-cancel success</dt>
-                <dd>Successful landing inputs that shorten aerial attack recovery.</dd>
-                <dt>Openings per stock</dt>
-                <dd>How many separate openings you need to take a stock. Fewer is better.</dd>
-              </dl>
-            </Card>
-          </div>
-          <FormStrip character={character} color={meta.color} glowColor={meta.glowColor} />
-          <CharacterDisclosure
-            title="AI coaching summary"
-            description="Optional advice based on your games. Opens when you ask for it."
-          >
-            <IdentityCard character={character} color={meta.color} glowColor={meta.glowColor} />
-          </CharacterDisclosure>
-        </Suspense>
-      )}
-      {view === "details" && (
-        <Suspense fallback={<p>Loading details…</p>}>
-          <p>Open a topic to explore it. Rates include the number of examples behind them.</p>
-          <div className="character-detail-topics">
-            <CharacterDisclosure
-              title="Missed chances & shield safety"
-              description="When attacks miss, and what happens after blocking."
-            >
-              <PunishEconomy character={character} color={meta.color} glowColor={meta.glowColor} />
-            </CharacterDisclosure>
-            <CharacterDisclosure
-              title="Repeated habits"
-              description="What you choose after being knocked down, reaching the ledge, or coming under pressure."
-            >
-              <HabitLedger character={character} color={meta.color} glowColor={meta.glowColor} />
-            </CharacterDisclosure>
-            <CharacterDisclosure
-              title="Getting back to stage"
-              description="Your recovery routes and attempts to stop the opponent returning."
-            >
-              <RecoveryMatrix character={character} color={meta.color} glowColor={meta.glowColor} />
-            </CharacterDisclosure>
-            <CharacterDisclosure
-              title="How you lose stocks"
-              description="Damage before losing a stock, unused jumps, and steering after a hit."
-            >
-              <DeathReport character={character} color={meta.color} glowColor={meta.glowColor} />
-            </CharacterDisclosure>
-            <CharacterDisclosure title="Stages & matchups" description="Where you play and which opponents you face.">
-              <StageCard character={character} color={meta.color} glowColor={meta.glowColor} />
-            </CharacterDisclosure>
-            <CharacterDisclosure
-              title="Lifetime totals"
-              description="Time played, damage dealt, and other career counts."
-            >
-              <TriviaCard character={character} color={meta.color} glowColor={meta.glowColor} />
-            </CharacterDisclosure>
-          </div>
-        </Suspense>
-      )}
-      {view === "details" && (
-        <CharacterDisclosure
-          title="Skill chart & matchup records"
-          description="A closer look at the numbers. Chart scores are relative estimates, not a player rating."
+
+      {CHARACTER_SECTIONS.map((section, i) => (
+        <SectionShell
+          key={section.id}
+          id={section.id}
+          number={String(i + 1).padStart(2, "0")}
+          title={section.title}
+          lede={ledes[section.id]}
+          description={descriptions[section.id]}
         >
-          <div className="character-detail-bottom">
-            <Card
-              tone="chrome-plate"
-              className="character-radar-card"
-              style={{ "--char-color": meta.color, "--char-glow": meta.glowColor } as MotionStyle}
-            >
-              <div className="character-radar-head">
-                <div>
-                  <div className="character-radar-eyebrow">Character form</div>
-                  <h3>{character} radar</h3>
-                  <p>
-                    Built from this character's games only. Use it to compare your own games, rather than comparing
-                    scores with other players.
-                  </p>
-                </div>
-                <div className="character-radar-sample">
-                  <span className="mono">{totalGames}</span>
-                  <small>{totalGames === 1 ? "game" : "games"}</small>
-                </div>
-              </div>
+          {cards[section.id]}
+        </SectionShell>
+      ))}
 
-              <Suspense
-                fallback={
-                  <div className="character-radar-loading">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <PlayerRadar stats={radarStats} games={gameStatRows} accentColor={meta.color} />
-              </Suspense>
-
-              <div className="character-radar-readout">
-                <div>
-                  <div className="character-radar-label">Strengths</div>
-                  <div className="character-radar-pills">
-                    {radarStrengths.map((axis) => (
-                      <span className="character-radar-pill character-radar-pill-strong" key={axis.key}>
-                        {axis.label}
-                        <b>{Math.round(axis.value)}</b>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <div className="character-radar-label">Areas to review</div>
-                  <div className="character-radar-pills">
-                    {radarTargets.map((axis) => (
-                      <span className="character-radar-pill" key={axis.key}>
-                        {axis.label}
-                        <b>{Math.round(axis.value)}</b>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </Card>
-
-            <Card title="Matchups" className="character-matchups-card">
-              <DataTable>
-                <thead>
-                  <tr>
-                    <th>vs</th>
-                    <th>Games</th>
-                    <th>Record</th>
-                    <th>Win Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {matchups.slice(0, 12).map((m) => {
-                    const gamesCount = m.gamesPlayed ?? 0;
-                    const wr = m.winRate ?? (m.wins + m.losses > 0 ? m.wins / (m.wins + m.losses) : 0);
-                    return (
-                      <tr key={m.opponentCharacter}>
-                        <td style={{ fontWeight: 600 }}>{m.opponentCharacter}</td>
-                        <td className="mono">{gamesCount}</td>
-                        <td>
-                          <span style={{ color: "var(--win)" }}>{m.wins}W</span>-
-                          <span style={{ color: "var(--loss)" }}>{m.losses}L</span>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span
-                              className="mono"
-                              style={{
-                                color: wr >= 0.5 ? "var(--win)" : "var(--loss)",
-                                fontWeight: 700,
-                              }}
-                            >
-                              {(wr * 100).toFixed(0)}%
-                            </span>
-                            <WinrateBar value={wr} marked />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </DataTable>
-            </Card>
-          </div>
-        </CharacterDisclosure>
-      )}
+      <TotalsStrip character={character} profile={profile} />
 
       {coachOpen && (
         <Suspense fallback={null}>
@@ -812,32 +625,6 @@ function CharacterDetail({
           />
         </Suspense>
       )}
-    </div>
-  );
-}
-
-function CharacterDisclosure({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="character-topic" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <strong>{title}</strong>
-        <span>{description}</span>
-      </summary>
-      {open && (
-        <div className="character-topic-body">
-          <p className="character-detail-note">Some stats appear only after enough examples have been recorded.</p>
-          {children}
-        </div>
-      )}
-    </details>
+    </motion.div>
   );
 }

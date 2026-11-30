@@ -357,6 +357,65 @@ body[data-density="compact"] .card.play-panel {
   justify-content: space-between;
   gap: 8px;
 }
+.play-record {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.play-record-score {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.play-record-score > span {
+  color: var(--text-muted);
+  font-size: 40px;
+  font-weight: 300;
+  line-height: 56px;
+}
+.play-record-side strong {
+  display: block;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+}
+.play-record-side small {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.play-record-side.is-win small,
+.play-record-streak.is-win {
+  color: var(--win);
+}
+.play-record-side.is-loss small,
+.play-record-streak.is-loss {
+  color: var(--loss);
+}
+.play-record-streak {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.play-record .helper-text {
+  margin: 0;
+}
+.play-record-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+}
 .play-conversation {
   max-height: 350px;
   overflow-y: auto;
@@ -438,9 +497,17 @@ body[data-theme="light"] .play-sidebar {
 }
 
 /* Pinned Game Only panels occupy existing pillarboxes, preserving the native
-   game rectangle. Hover mode retains the previous temporary sidebars. */
+   game size. When a bar on each side would be too narrow, one bar takes all
+   the unused width and the game sits against the other edge. Hover mode
+   retains the previous temporary sidebars. */
 .play-mode-game-only-pinned .play-workspace {
-  grid-template-columns: var(--play-game-only-gutter) minmax(0, 1fr) var(--play-game-only-gutter);
+  grid-template-columns: var(--play-game-only-bar) minmax(0, 1fr) var(--play-game-only-bar);
+}
+.play-mode-game-only-single-left .play-workspace {
+  grid-template-columns: var(--play-game-only-bar) minmax(0, 1fr) 0;
+}
+.play-mode-game-only-single-right .play-workspace {
+  grid-template-columns: 0 minmax(0, 1fr) var(--play-game-only-bar);
 }
 .play-mode-game-only .play-sidebar {
   min-width: 0;

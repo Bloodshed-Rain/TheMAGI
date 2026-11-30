@@ -38,8 +38,7 @@ interface RecentHighlightItem extends HighlightItem {
 // game rather than a moment — startFrame is 0, so there's no seek target.
 export const GAME_RESULT_TYPES = new Set(["four-stock", "jv5", "jv4", "comeback"]);
 
-function HighlightIcon({ type }: { type: string }) {
-  const size = 12;
+function HighlightIcon({ type, size = 12 }: { type: string; size?: number }) {
   if (type === "four-stock" || type === "jv5" || type === "jv4") return <Trophy size={size} />;
   if (type === "comeback") return <TrendingUp size={size} />;
   if (type === "zero-to-death") return <Skull size={size} />;
@@ -121,11 +120,14 @@ export function GameHighlightReel({
   );
 }
 
-// ── Dashboard strip: recent highlights that jump into GameTheater ────
+// ── Dashboard list: recent highlights that jump into GameTheater ─────
 
-export function RecentHighlightReel({ refreshKey }: { refreshKey?: number }) {
+/** Rows the Dashboard's highlight card shows. */
+const DASHBOARD_HIGHLIGHT_ROWS = 5;
+
+export function RecentHighlightList({ refreshKey }: { refreshKey?: number }) {
   const navigate = useNavigate();
-  const { data, refetch } = useRecentHighlights(8);
+  const { data, refetch } = useRecentHighlights(DASHBOARD_HIGHLIGHT_ROWS);
 
   useEffect(() => {
     refetch();
@@ -133,40 +135,40 @@ export function RecentHighlightReel({ refreshKey }: { refreshKey?: number }) {
 
   const highlights = (data ?? []) as RecentHighlightItem[];
 
-  if (highlights.length === 0) return null;
-
   return (
-    <Card title="Recent Highlights">
-      <div className="dash-highlights-row">
-        {highlights.map((h) => {
-          const isMoment = !GAME_RESULT_TYPES.has(h.type);
-          return (
-            <motion.button
-              key={h.id}
-              type="button"
-              className={`dash-highlight-item ${h.didKill ? "highlight-chip-kill" : ""}`}
-              onClick={() =>
-                navigate(`/game/${h.gameId}`, {
-                  state: isMoment ? { seekFrame: h.startFrame } : null,
-                })
-              }
-              title={`${h.label} — ${h.description}\nClick to watch`}
-              aria-label={`Watch ${h.label} against ${h.opponentTag}`}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.97 }}
-            >
-              <span className="dash-highlight-head">
-                <HighlightIcon type={h.type} />
-                <span className="dash-highlight-label">{h.label}</span>
-              </span>
-              <span className="dash-highlight-sub">
-                {h.character} vs {h.opponentTag}
-                {isMoment ? ` · ${h.timestamp}` : ""}
-              </span>
-            </motion.button>
-          );
-        })}
+    <Card className="dash-reel">
+      <div className="dash-card-head">
+        <div className="card-title">Recent highlights{highlights.length > 0 ? ` · ${highlights.length}` : ""}</div>
       </div>
+      {highlights.length === 0 ? (
+        <p className="dash-card-empty">No highlights in your recent games yet.</p>
+      ) : (
+        <ul className="dash-reel-list">
+          {highlights.map((h) => {
+            const isMoment = !GAME_RESULT_TYPES.has(h.type);
+            return (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  className={h.didKill ? "dash-reel-item highlight-chip-kill" : "dash-reel-item"}
+                  onClick={() =>
+                    navigate(`/game/${h.gameId}`, {
+                      state: isMoment ? { seekFrame: h.startFrame } : null,
+                    })
+                  }
+                  title={`${h.label} — ${h.description}`}
+                  aria-label={`Watch ${h.label} against ${h.opponentTag}${isMoment ? ` at ${h.timestamp}` : ""}`}
+                >
+                  <HighlightIcon type={h.type} size={14} />
+                  <span className="dash-reel-label">{h.label}</span>
+                  <span className="dash-reel-vs">vs {h.opponentTag}</span>
+                  <span className="dash-reel-time mono">{isMoment ? h.timestamp : "Whole game"}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Card>
   );
 }

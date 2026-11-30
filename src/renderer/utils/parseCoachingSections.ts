@@ -9,6 +9,8 @@ export type SectionType =
   | "also-fix"
   | "exploit"
   | "long-run"
+  | "strengths"
+  | "progress"
   | "keep"
   | "overview"
   | "highlights"
@@ -53,6 +55,8 @@ const SECTION_CLASSIFIERS: Array<{ pattern: RegExp; type: SectionType }> = [
   { pattern: /exploit\s*next\s*game/i, type: "exploit" },
   { pattern: /^keep\s*doing/i, type: "keep" },
   // Career (all recorded games) format
+  { pattern: /what\s*wins\s*you/i, type: "strengths" },
+  { pattern: /how\s*far\s*you/i, type: "progress" },
   { pattern: /full\s*record|long[- ]?run|whole\s*record/i, type: "long-run" },
   // Earlier formats (cached analyses)
   { pattern: /game\s*overview/i, type: "overview" },
@@ -164,6 +168,18 @@ export const SECTION_META: Record<SectionType, SectionMeta> = {
     label: "Keep Doing",
     color: "var(--green)",
     iconPath: "M6 9l6-6 6 6M6 15l6 6 6-6",
+  },
+  strengths: {
+    label: "Your Strengths",
+    color: "var(--green)",
+    iconPath: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z",
+    iconPath2: "M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3",
+  },
+  progress: {
+    label: "Then and Now",
+    color: "var(--accent)",
+    iconPath: "M3 17l6-6 4 4 8-8",
+    iconPath2: "M14 7h7v7",
   },
   "long-run": {
     label: "Only the Full Record Shows",

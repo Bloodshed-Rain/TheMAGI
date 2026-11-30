@@ -1,0 +1,463 @@
+/* MAGI overlays for OBS browser sources (overlay.html).
+   Standalone: the app's stylesheets are not loaded here. The page is
+   transparent and every size is a multiple of --u, one design pixel of the
+   overlay's own box (--obs-w × --obs-h), so the content fills a browser source
+   of any size without clipping. */
+
+:root {
+  --obs-text: #f4f6fb;
+  --obs-muted: rgba(244, 246, 251, 0.72);
+  --obs-win: #7ee8c5;
+  --obs-loss: #ff8a9e;
+  --obs-font: "DM Sans", "Inter", system-ui, sans-serif;
+  --obs-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.obs {
+  --u: min(calc(100vw / var(--obs-w)), calc(100vh / var(--obs-h)));
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--obs-text);
+  font-family: var(--obs-font);
+  /* Readable over gameplay without a backing. */
+  text-shadow:
+    0 0 calc(var(--u) * 8) rgba(0, 0, 0, 0.85),
+    0 calc(var(--u) * 1) calc(var(--u) * 2) rgba(0, 0, 0, 0.9);
+}
+.obs.is-left {
+  justify-content: flex-start;
+}
+.obs.is-right {
+  justify-content: flex-end;
+}
+.obs p {
+  margin: 0;
+}
+
+.obs-body {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  max-width: 100%;
+  padding: calc(var(--u) * 14) calc(var(--u) * 22);
+  text-align: center;
+}
+.obs.is-left .obs-body {
+  align-items: flex-start;
+  text-align: left;
+}
+.obs.is-right .obs-body {
+  align-items: flex-end;
+  text-align: right;
+}
+.obs.is-panel .obs-body:not(:empty) {
+  background: rgba(10, 13, 20, 0.78);
+  border: calc(var(--u) * 1) solid rgba(255, 255, 255, 0.12);
+  border-radius: calc(var(--u) * 16);
+}
+.obs.is-panel {
+  text-shadow: none;
+}
+
+/* Score: the session record and the set score. */
+.obs-score {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(var(--u) * 18);
+  font-family: var(--obs-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.obs-score strong {
+  display: block;
+  font-size: calc(var(--u) * 96);
+  font-weight: 700;
+}
+.obs-score > span {
+  color: var(--obs-muted);
+  font-size: calc(var(--u) * 64);
+  font-weight: 300;
+  line-height: calc(var(--u) * 96);
+}
+.obs-side small {
+  display: block;
+  margin-top: calc(var(--u) * 8);
+  font-family: var(--obs-font);
+  font-size: calc(var(--u) * 16);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.obs-side.is-win small,
+.obs-streak.is-win {
+  color: var(--obs-win);
+}
+.obs-side.is-loss small,
+.obs-streak.is-loss {
+  color: var(--obs-loss);
+}
+.obs-streak {
+  font-size: calc(var(--u) * 20);
+  font-weight: 600;
+}
+.obs-opponent {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: calc(var(--u) * 26);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.obs-matchup {
+  font-size: calc(var(--u) * 18);
+  color: var(--obs-muted);
+}
+.obs-matchup span {
+  opacity: 0.7;
+}
+.obs-note {
+  max-width: calc(var(--u) * 360);
+  font-size: calc(var(--u) * 18);
+  line-height: 1.4;
+  color: var(--obs-muted);
+}
+
+/* Live stats. */
+.obs-stats {
+  /* One design pixel, shrunk when more stats are chosen than fit at full size. */
+  --s: calc(var(--u) * var(--obs-stat-scale, 1));
+  display: grid;
+  grid-template-columns: repeat(var(--obs-columns), minmax(0, 1fr));
+  gap: calc(var(--s) * 16) calc(var(--s) * 30);
+}
+.obs-stat strong {
+  display: block;
+  font-family: var(--obs-mono);
+  font-size: calc(var(--s) * 46);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.obs-stat small {
+  display: block;
+  margin-top: calc(var(--s) * 4);
+  font-size: calc(var(--s) * 14);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--obs-muted);
+}
+.obs-phase {
+  font-size: calc(var(--u) * 14);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--obs-muted);
+}
+
+/* Input display: the wireframe is 3:2 and fills the box. */
+.obs-inputs .obs-body {
+  width: calc(var(--u) * var(--obs-w));
+  padding: 0;
+}
+.obs-inputs .obs-body svg {
+  filter: drop-shadow(0 0 calc(var(--u) * 6) rgba(0, 0, 0, 0.7));
+}
+
+.obs-missing {
+  margin: 16px;
+  font:
+    15px system-ui,
+    sans-serif;
+  color: #f4f6fb;
+}
+
+/* ── Alerts: popups, and the list in the sidebar's Cornerman module ── */
+.obs-alerts .obs-body {
+  width: 100%;
+  align-items: stretch;
+  gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 8);
+  text-align: left;
+  text-shadow: none;
+}
+.obs.obs-alerts {
+  align-items: flex-start;
+}
+.obs.obs-alerts.is-bottom {
+  align-items: flex-end;
+}
+.obs.obs-alerts.is-panel .obs-body {
+  background: none;
+  border: 0;
+}
+.obs-alert {
+  box-sizing: border-box;
+  padding: calc(var(--u) * 12) calc(var(--u) * 16);
+  background: rgba(12, 15, 24, 0.92);
+  border: calc(var(--u) * 1) solid rgba(255, 255, 255, 0.12);
+  border-left: calc(var(--u) * 5) solid var(--obs-muted);
+  border-radius: calc(var(--u) * 10);
+  text-align: left;
+  animation: obs-alert-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.obs-alert.is-good {
+  border-left-color: var(--obs-win);
+}
+.obs-alert.is-bad {
+  border-left-color: var(--obs-loss);
+}
+.obs-alert.is-leaving {
+  animation: obs-alert-out 400ms ease-in forwards;
+}
+.obs-alert header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--u) * 10);
+}
+.obs-alert header strong {
+  min-width: 0;
+  font-size: calc(var(--u) * 22);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.obs-alert header span {
+  flex: 0 0 auto;
+  font-family: var(--obs-mono);
+  font-size: calc(var(--u) * 13);
+  font-variant-numeric: tabular-nums;
+  color: var(--obs-muted);
+}
+.obs-alert p {
+  display: -webkit-box;
+  margin-top: calc(var(--u) * 4);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: calc(var(--u) * 15);
+  line-height: 1.35;
+  color: var(--obs-muted);
+}
+@keyframes obs-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * -14)) scale(0.97);
+  }
+}
+@keyframes obs-alert-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--u) * -18));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obs-alert,
+  .obs-alert.is-leaving {
+    animation-duration: 1ms;
+  }
+}
+
+/* ── Stream sidebars: one Play Mode sidebar per browser source ──────
+   Drawn for a bar --obs-side-w pixels wide and scaled to the source's width,
+   so every size below is the window's pixel size at that width. */
+.obs-sidebar {
+  --su: calc(100vw / var(--obs-side-w));
+  --u: var(--su);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--su) * 14);
+  padding: calc(var(--su) * 16) calc(var(--su) * 12);
+  overflow: hidden;
+  color: var(--obs-text);
+  font-family: var(--obs-font);
+  font-size: calc(var(--su) * 13);
+  line-height: 1.6;
+}
+.obs-sidebar.is-panel {
+  background: rgba(8, 11, 18, 0.86);
+}
+.obs-sidebar p {
+  margin: 0;
+}
+.obs-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--su) * 8);
+  padding: calc(var(--su) * 16);
+  background: rgba(16, 20, 30, 0.78);
+  border: calc(var(--su) * 1) solid rgba(255, 255, 255, 0.1);
+  border-radius: calc(var(--su) * 14);
+  overflow-wrap: anywhere;
+}
+.obs-card h2 {
+  margin: 0 0 calc(var(--su) * 4);
+  font-family: var(--obs-mono);
+  font-size: calc(var(--su) * 10);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--obs-muted);
+}
+.obs-caption,
+.obs-card small {
+  font-size: calc(var(--su) * 11);
+  color: var(--obs-muted);
+}
+.obs-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--su) * 8);
+}
+.obs-row span {
+  color: var(--obs-muted);
+}
+
+/* The window's sizes for the modules that also exist on their own. */
+.obs-sidebar .obs-score {
+  gap: calc(var(--su) * 14);
+}
+.obs-sidebar .obs-score strong {
+  font-size: calc(var(--su) * 56);
+}
+.obs-sidebar .obs-score > span {
+  font-size: calc(var(--su) * 40);
+  line-height: calc(var(--su) * 56);
+}
+.obs-sidebar .obs-side small {
+  margin-top: calc(var(--su) * 4);
+  font-size: calc(var(--su) * 11);
+  letter-spacing: 0.08em;
+}
+.obs-sidebar .obs-side.is-win small {
+  color: var(--obs-win);
+}
+.obs-sidebar .obs-side.is-loss small {
+  color: var(--obs-loss);
+}
+.obs-sidebar .obs-streak {
+  font-size: calc(var(--su) * 13);
+  text-align: center;
+}
+.obs-sidebar .obs-score.is-set {
+  justify-content: flex-start;
+  gap: calc(var(--su) * 12);
+}
+.obs-sidebar .obs-score.is-set strong {
+  font-size: calc(var(--su) * 34);
+  font-weight: 600;
+}
+.obs-sidebar .obs-score.is-set > span {
+  font-size: calc(var(--su) * 28);
+  line-height: calc(var(--su) * 34);
+}
+.obs-sidebar .obs-opponent {
+  font-size: calc(var(--su) * 14);
+}
+.obs-card-set .obs-row {
+  padding-top: calc(var(--su) * 8);
+  border-top: calc(var(--su) * 1) solid rgba(255, 255, 255, 0.1);
+  font-size: calc(var(--su) * 12);
+}
+.obs-sidebar .obs-stats {
+  --s: var(--su);
+  gap: calc(var(--su) * 14) calc(var(--su) * 8);
+}
+.obs-sidebar .obs-stat strong {
+  font-size: calc(var(--su) * 24);
+}
+.obs-sidebar .obs-stat small {
+  margin-top: 0;
+  font-size: calc(var(--su) * 10);
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+.obs-sidebar .obs-phase {
+  font-size: calc(var(--su) * 10);
+}
+.obs-metric {
+  padding-top: calc(var(--su) * 8);
+  border-top: calc(var(--su) * 1) solid rgba(255, 255, 255, 0.1);
+}
+.obs-metric strong {
+  font-family: var(--obs-mono);
+  font-variant-numeric: tabular-nums;
+}
+.obs-focus {
+  font-size: calc(var(--su) * 14);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.obs-card .obs-alerts {
+  display: grid;
+  gap: calc(var(--su) * 8);
+}
+.obs-sidebar .obs-alert {
+  padding: calc(var(--su) * 8) calc(var(--su) * 10);
+  background: rgba(255, 255, 255, 0.05);
+  border-left-width: calc(var(--su) * 3);
+  border-radius: calc(var(--su) * 8);
+}
+.obs-sidebar .obs-alert header strong {
+  font-size: calc(var(--su) * 12);
+}
+.obs-sidebar .obs-alert header span,
+.obs-sidebar .obs-alert p {
+  font-size: calc(var(--su) * 11);
+}
+.obs-card-text {
+  font-size: calc(var(--su) * 13);
+  line-height: 1.6;
+}
+.obs-card-text > :first-child {
+  margin-top: 0;
+}
+.obs-card-text > :last-child {
+  margin-bottom: 0;
+}
+.obs-card-text p,
+.obs-card-text ul,
+.obs-card-text ol {
+  margin: 0 0 calc(var(--su) * 8);
+}
+.obs-card-text ul,
+.obs-card-text ol {
+  padding-left: calc(var(--su) * 18);
+}
+.obs-card-text h1,
+.obs-card-text h2,
+.obs-card-text h3 {
+  margin: calc(var(--su) * 10) 0 calc(var(--su) * 4);
+  font-family: var(--obs-font);
+  font-size: calc(var(--su) * 13);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--obs-text);
+}
+.obs-card-text strong {
+  font-weight: 700;
+}

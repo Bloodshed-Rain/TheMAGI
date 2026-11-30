@@ -3,9 +3,11 @@ import type { CornermanLiveEvent } from "../cornermanLiveEvents";
 import type { CornermanLiveSnapshot } from "../cornermanLiveStats";
 import type { ProviderSpeechEvent, ProviderSpeechRequest } from "../providerVoice";
 import type { PlayBounds, PlayStatus, PlayCoachingSetup } from "../playMode";
+import type { PlayRecord } from "../playRecord";
 import type { PlayInputSample, PlayInputStatus } from "../playInput";
 import type { ChatGPTStatus, ChatGPTModel } from "../chatgptTypes";
 import type { PlayCursor } from "../playEdgePeek";
+import type { ObsActionResult, ObsStatus } from "../obsRemote";
 import type { CareerAnalysisResult } from "../careerAnalysis";
 
 const api = {
@@ -29,6 +31,8 @@ const api = {
   chatgptUsage: (): Promise<void> => ipcRenderer.invoke("chatgpt:usage"),
   playCoachingSetup: (): Promise<PlayCoachingSetup> => ipcRenderer.invoke("play:coachingSetup"),
   playPrepareCoaching: (): Promise<PlayCoachingSetup> => ipcRenderer.invoke("play:prepareCoaching"),
+  playRecord: (): Promise<PlayRecord> => ipcRenderer.invoke("play:record"),
+  playRecordReset: (): Promise<PlayRecord> => ipcRenderer.invoke("play:recordReset"),
   playStatus: (): Promise<PlayStatus> => ipcRenderer.invoke("play:status"),
   playStart: (bounds: PlayBounds): Promise<PlayStatus> => ipcRenderer.invoke("play:start", bounds),
   playShow: (bounds: PlayBounds): Promise<PlayStatus> => ipcRenderer.invoke("play:show", bounds),
@@ -60,6 +64,16 @@ const api = {
     const listener = (_event: unknown, status: PlayInputStatus) => callback(status);
     ipcRenderer.on("play:inputStatus", listener);
     return () => ipcRenderer.removeListener("play:inputStatus", listener);
+  },
+  // OBS overlays and remote control
+  obsStatus: (): Promise<ObsStatus> => ipcRenderer.invoke("obs:status"),
+  obsScenes: (): Promise<string[]> => ipcRenderer.invoke("obs:scenes"),
+  obsSaveReplay: (): Promise<ObsActionResult> => ipcRenderer.invoke("obs:saveReplay"),
+  obsSetupScene: (): Promise<ObsActionResult> => ipcRenderer.invoke("obs:setupScene"),
+  onObsStatus: (callback: (status: ObsStatus) => void) => {
+    const listener = (_event: unknown, status: ObsStatus) => callback(status);
+    ipcRenderer.on("obs:status", listener);
+    return () => ipcRenderer.removeListener("obs:status", listener);
   },
   // Config
   setupStatus: () => ipcRenderer.invoke("setup:status"),

@@ -9,6 +9,7 @@ export const PLAY_PANELS = {
   focus: "Practice focus",
   notes: "Notes",
   inputs: "Input display",
+  record: "Session record",
 } as const;
 export type PlayPanel = keyof typeof PLAY_PANELS;
 
@@ -75,6 +76,12 @@ export const PLAY_PANEL_DEFS: readonly PlayPanelDef[] = [
     id: "inputs",
     category: "stream",
     description: "Your controller on a GameCube wireframe, lit by the inputs the running game reads.",
+    needsLive: false,
+  },
+  {
+    id: "record",
+    category: "stream",
+    description: "Wins and losses since 6 AM or your last reset, counted as each replay is imported.",
     needsLive: false,
   },
 ];

@@ -29,6 +29,8 @@ export interface Config {
   playLayout: PlayLayout | null;
   playFocus: string | null;
   playNotes: string | null;
+  /** ISO time the player last reset Play Mode's session record. */
+  playRecordResetAt: string | null;
   // UI
   theme: string | null;
   colorMode: string | null;
@@ -57,6 +59,17 @@ export interface Config {
   cornermanVoiceRate: number | null;
   cornermanVoiceVolume: number | null;
   cornermanVoiceCooldownSeconds: number | null;
+  // OBS: browser-source overlays (obsOverlay.ts) and remote control (obsRemote.ts)
+  obsOverlayEnabled: boolean | null;
+  obsOverlayPort: number | null;
+  obsRemoteEnabled: boolean | null;
+  obsRemoteHost: string | null;
+  obsRemotePort: number | null;
+  /** OBS WebSocket server password. Like API keys, never sent to the renderer. */
+  obsRemotePassword: string | null;
+  obsReplaySave: "off" | "mine" | "all" | null;
+  obsSceneInGame: string | null;
+  obsSceneBetweenGames: string | null;
 }
 
 const DEFAULTS: Config = {
@@ -79,6 +92,7 @@ const DEFAULTS: Config = {
   playLayout: null,
   playFocus: null,
   playNotes: null,
+  playRecordResetAt: null,
   theme: null,
   colorMode: null,
   density: null,
@@ -106,6 +120,15 @@ const DEFAULTS: Config = {
   cornermanVoiceRate: null,
   cornermanVoiceVolume: null,
   cornermanVoiceCooldownSeconds: null,
+  obsOverlayEnabled: null,
+  obsOverlayPort: null,
+  obsRemoteEnabled: null,
+  obsRemoteHost: null,
+  obsRemotePort: null,
+  obsRemotePassword: null,
+  obsReplaySave: null,
+  obsSceneInGame: null,
+  obsSceneBetweenGames: null,
 };
 
 const LEGACY_KEY_FIELDS: Array<{ field: string; provider: ProviderId }> = [

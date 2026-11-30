@@ -36,20 +36,44 @@ describe("career determinants (getDeepInsightsData)", () => {
 
 describe("career drift (getCareerDrift)", () => {
   const src = functionSource("getCareerDrift");
+  const sums = DB_SOURCE.slice(
+    DB_SOURCE.indexOf("const CAREER_WINDOW_SUMS_SQL"),
+    DB_SOURCE.indexOf("export function getCareerDrift("),
+  );
 
   it("compares non-overlapping oldest and newest windows ordered by when the game was played", () => {
     expect(src).toContain("Math.min(Math.floor(windowGames), Math.floor(total / 2))");
     expect(src).toContain("if (w < 10) return null;");
     expect(src).toContain("ORDER BY COALESCE(g.played_at, g.created_at) ${order}, g.id ${order}");
+    expect(src).toContain('buildCareerDrift(w, windowSums("ASC"), windowSums("DESC"))');
   });
 
-  it("NEGATIVE: leaves the per-game L-cancel rate out (a game with no attempts stores 0)", () => {
-    const columns = DB_SOURCE.slice(
-      DB_SOURCE.indexOf("const CAREER_DRIFT_COLUMNS"),
-      DB_SOURCE.indexOf("export function getCareerDrift("),
-    );
-    expect(columns).not.toContain("l_cancel_rate");
-    expect(columns).toContain('column: "neutral_win_rate"');
+  it("POSITIVE: reads each window as totals, so every figure is a ratio of sums", () => {
+    for (const total of [
+      "SUM(neutral_wins)",
+      "SUM(neutral_losses)",
+      "SUM(total_openings)",
+      "SUM(total_conversions)",
+      "SUM(kill_conversions)",
+      "SUM(avg_damage_per_opening * total_openings)",
+      "SUM(recovery_attempts * recovery_success_rate)",
+      "SUM(edgeguard_attempts * edgeguard_success_rate)",
+      "SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END)",
+    ]) {
+      expect(sums).toContain(total);
+    }
+  });
+
+  it("NEGATIVE: never averages a per-game rate (a game with an empty denominator stores 0)", () => {
+    expect(sums).not.toContain("AVG(");
+    expect(src).not.toContain("AVG(");
+    expect(sums).not.toContain("openings_per_kill");
+    expect(sums).not.toContain("neutral_win_rate");
+  });
+
+  it("NEGATIVE: leaves out the L-cancel rate and the average death percent, which cannot be pooled", () => {
+    expect(sums).not.toContain("l_cancel_rate");
+    expect(sums).not.toContain("avg_death_percent");
   });
 });
 

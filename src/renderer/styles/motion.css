@@ -375,39 +375,39 @@ body[data-theme="liquid"] .pill-thumb {
 
   /* Stagger index for every container whose children enter in reading order.
      Later siblings share the tenth step. */
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(2) {
     --i: 1;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(3) {
     --i: 2;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(4) {
     --i: 3;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(5) {
     --i: 4;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(6) {
     --i: 5;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(7) {
     --i: 6;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(8) {
     --i: 7;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(9) {
     --i: 8;
   }
-  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .dash-dot-strip, .form-strip-dots, .data-table tbody)
+  :is(.enter-group, .kpi-grid, .stat-group-grid, .empty-state, .result-strip, .data-table tbody)
     > :nth-child(n + 10) {
     --i: 9;
   }
@@ -469,7 +469,7 @@ body[data-theme="liquid"] .pill-thumb {
   }
   /* Recent-form strips: dots pop in the order the strip lists them. The dot
      animates, not its button, so framer's hover scale on the button is untouched. */
-  :is(.dash-dot-strip, .form-strip-dots) .result-dot {
+  :is(.result-strip) .result-dot {
     animation: magi-pop var(--duration-moderate) var(--ease-spring) backwards;
     animation-delay: calc(var(--i, 0) * var(--stagger));
   }

@@ -30,7 +30,7 @@ import {
   type PlaySidebar,
   type PlayCoachingSetup,
 } from "../../playMode";
-import { gameOnlyLayout } from "../../playGameOnlyLayout";
+import { gameOnlyLayout, gameOnlySingleSide } from "../../playGameOnlyLayout";
 import { LIVE_STAT_DEFS, formatLiveStatValue } from "../../cornermanLiveStats";
 import { usePlayHost } from "../hooks/usePlayHost";
 import { usePlayEdgePeek } from "../hooks/usePlayEdgePeek";
@@ -42,6 +42,7 @@ import { PlayLayoutEditor } from "../components/PlayLayoutEditor";
 import { PlayInputDisplay } from "../components/PlayInputDisplay";
 import { PlayOracle } from "../components/PlayOracle";
 import { PlayRecentForm } from "../components/PlayRecentForm";
+import { PlaySessionRecord } from "../components/PlaySessionRecord";
 import magiLogo from "../assets/magi-controller.png";
 import { loadPlayPreferences, savePlayPreferences, type PlayPreferences } from "../playPreferences";
 import "../styles/play-mode.css";
@@ -71,6 +72,12 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
   const host = usePlayHost(JSON.stringify([layout, editing, error]));
   const gameOnly = gameOnlyLayout(viewport.width, viewport.height, layout.gameOnlyPanelMode);
   const peek = usePlayEdgePeek(host.gameOnly && gameOnly.autoHide, layout.left.width, layout.right.width);
+  // Too little room for a bar on each side: both sidebars share one bar and the
+  // game sits against the opposite edge at its full size.
+  const singleBar =
+    host.gameOnly && !gameOnly.autoHide && gameOnly.bars === "single"
+      ? gameOnlySingleSide(layout.left.panels.length, layout.right.panels.length)
+      : null;
   useEffect(() => {
     const element = workspace.current;
     if (!element) return;
@@ -349,6 +356,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
     if (id === "oracle") return <PlayOracle />;
     if (id === "inputs") return <PlayInputDisplay />;
     if (id === "trends") return <PlayRecentForm />;
+    if (id === "record") return <PlaySessionRecord />;
     if (id === "focus")
       return (
         <label className="form-field">
@@ -379,7 +387,9 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
   };
   const sidebar = (side: "left" | "right") => {
     const settings = layout[side];
-    if (host.gameOnly ? gameOnly.autoHide && peek !== side : settings.collapsed) return null;
+    if (host.gameOnly ? (gameOnly.autoHide ? peek !== side : singleBar && singleBar !== side) : settings.collapsed)
+      return null;
+    const panels = singleBar ? [...layout.left.panels, ...layout.right.panels] : settings.panels;
     const dropLine = (index: number) =>
       drop?.side === side && drop.index === index ? <div className="play-drop-line" aria-hidden="true" /> : null;
     return (
@@ -417,13 +427,13 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
             </small>
           </div>
         )}
-        {!settings.panels.length &&
+        {!panels.length &&
           (arranging ? (
             <p className="play-drop-empty">Drag a module here, or use Add in the tray above.</p>
           ) : (
             <p className="helper-text">Choose modules with Customize.</p>
           ))}
-        {settings.panels.map((id, index) => {
+        {panels.map((id, index) => {
           const label = PLAY_PANELS[id];
           const folded = layout.collapsedPanels.includes(id);
           const other: PlaySide = side === "left" ? "right" : "left";
@@ -496,14 +506,14 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
             </Fragment>
           );
         })}
-        {dropLine(settings.panels.length)}
+        {dropLine(panels.length)}
       </aside>
     );
   };
 
   return (
     <div
-      className={`play-mode${dragging ? " is-dragging-module" : ""}${host.gameOnly ? " play-mode-game-only" : ""}${host.gameOnly && !gameOnly.autoHide ? " play-mode-game-only-pinned" : ""}${peek ? ` play-peek-${peek}` : ""}`}
+      className={`play-mode${dragging ? " is-dragging-module" : ""}${host.gameOnly ? " play-mode-game-only" : ""}${host.gameOnly && !gameOnly.autoHide ? " play-mode-game-only-pinned" : ""}${singleBar ? ` play-mode-game-only-single-${singleBar}` : ""}${peek ? ` play-peek-${peek}` : ""}`}
     >
       <header className="play-toolbar">
         <button className="btn btn-ghost" onClick={onExit}>
@@ -575,7 +585,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
         ref={workspace}
         style={
           {
-            "--play-game-only-gutter": `${gameOnly.gutter}px`,
+            "--play-game-only-bar": `${gameOnly.barWidth}px`,
             "--play-left": `${layout.left.collapsed ? 0 : layout.left.width}px`,
             "--play-right": `${layout.right.collapsed ? 0 : layout.right.width}px`,
             "--play-peek-left": `${layout.left.width}px`,

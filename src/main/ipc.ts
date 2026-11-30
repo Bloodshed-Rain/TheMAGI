@@ -58,6 +58,7 @@ import { registerPlayHandlers } from "./handlers/play.js";
 import { registerChatGPTHandlers } from "./handlers/chatgpt.js";
 
 import { registerSetupHandlers } from "./handlers/setup.js";
+import { registerObsHandlers } from "./handlers/obs.js";
 
 export function setupIPC(): void {
   registerSetupHandlers(safeHandle);
@@ -75,4 +76,5 @@ export function setupIPC(): void {
   registerVoiceHandlers(safeHandle);
   registerPlayHandlers(safeHandle);
   registerChatGPTHandlers(safeHandle);
+  registerObsHandlers(safeHandle);
 }

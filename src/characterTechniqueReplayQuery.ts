@@ -42,7 +42,7 @@ export function readCharacterTechniqueExamples(
       } catch {
         return [];
       }
-      const range = techniqueActionRange(key, moves, Boolean(conversion.didKill));
+      const range = techniqueActionRange(key, moves, Boolean(conversion.didKill), { gameValue: row.count });
       if (!range) return [];
       const seconds = Math.floor((range.startFrame + 60) / 60);
       return [

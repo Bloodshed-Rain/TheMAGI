@@ -15,6 +15,7 @@ import { callLLMStream } from "../../llm.js";
 import { llmQueue } from "../../llmQueue.js";
 import { type SafeHandleFn, validatePath } from "../ipc.js";
 import { getMainWindow, setImportListener, type WatcherImportEvent } from "../state.js";
+import { publishLiveFeed } from "../liveFeed.js";
 import { resolveLLMConfig } from "./analysis.js";
 import { notifyGameHighlights, startReplayWatcher } from "./watcher.js";
 
@@ -66,6 +67,14 @@ function broadcast(channel: string, ...args: unknown[]): void {
   }
 }
 
+/** Tell the window and the in-process live feed where the set stands. */
+function announceSet(): void {
+  const status = currentStatus();
+  broadcast("cornerman:set-update", status);
+  const { active, opponentTag, wins, losses, gamesCount } = status;
+  publishLiveFeed({ type: "set", set: { active, opponentTag, wins, losses, gamesCount } });
+}
+
 function stopLiveMonitor(): void {
   liveMonitor?.close();
   liveMonitor = null;
@@ -75,6 +84,7 @@ export function shutdownCornerman(): void {
   lastSnapshot = null;
   stopLiveMonitor();
   setImportListener(null);
+  publishLiveFeed({ type: "stats", snapshot: null });
 }
 
 /** Player's recent per-game averages, for live-stats baseline deltas. Averages
@@ -153,7 +163,7 @@ async function handleCornermanImport(event: WatcherImportEvent): Promise<void> {
   if (!outcome) return; // handwarmer / false start
   session.setState = outcome.state;
 
-  broadcast("cornerman:set-update", currentStatus());
+  announceSet();
 
   const { games, wins, losses, opponentKey, opponentTag } = outcome.state;
   const totalGames = games.length; // full count before slicing for prompt cap
@@ -193,6 +203,7 @@ async function handleCornermanImport(event: WatcherImportEvent): Promise<void> {
       wins,
       losses,
     });
+    publishLiveFeed({ type: "card", card: { text: card, gameNumber: totalGames, opponentTag } });
   }
 
   try {
@@ -245,6 +256,7 @@ async function importCompletedLiveGame(
     } catch {
       // window may have closed
     }
+    publishLiveFeed({ type: "recordChanged" });
     if (result.gameId) {
       notifyGameHighlights(result.gameId);
     }
@@ -282,13 +294,17 @@ export function registerCornermanHandlers(safeHandle: SafeHandleFn): void {
         if (session !== mySession) return;
         for (const liveEvent of events) {
           broadcast("cornerman:live-event", liveEvent);
+          publishLiveFeed({ type: "alert", event: liveEvent });
         }
       },
       onSnapshot: (snapshot) => {
         // Running stats update the main renderer without creating windows.
         if (session !== mySession) return; // stale session after stop/restart
-        if (!mySession.liveStats.enabled) return;
         const stamped: CornermanLiveSnapshot = { ...snapshot, baseline: mySession.baseline };
+        // The live feed (OBS overlays, scene switching) follows the game whether
+        // or not the in-app stats strip is turned on.
+        publishLiveFeed({ type: "stats", snapshot: stamped });
+        if (!mySession.liveStats.enabled) return;
         lastSnapshot = stamped;
         broadcast("cornerman:live-stats", stamped);
       },
@@ -308,14 +324,14 @@ export function registerCornermanHandlers(safeHandle: SafeHandleFn): void {
         console.error("[cornerman] card generation failed:", err);
       });
     });
-    broadcast("cornerman:set-update", currentStatus());
+    announceSet();
     return currentStatus();
   });
 
   safeHandle("cornerman:stop", () => {
     shutdownCornerman();
     // The folder watcher stays up — it's the app-wide live import; stop it via watcher:stop.
-    broadcast("cornerman:set-update", currentStatus());
+    announceSet();
     return currentStatus();
   });
 

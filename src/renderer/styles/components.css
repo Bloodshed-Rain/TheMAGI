@@ -909,6 +909,56 @@ input[type="checkbox"] {
   color: var(--text-muted);
   font-size: 11px;
 }
+.settings-help code,
+.obs-overlay-list code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  user-select: all;
+}
+/* Settings → OBS: one even gap between the rows of each card. */
+.obs-settings {
+  display: grid;
+  gap: 16px;
+}
+.obs-settings > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.obs-overlay-list {
+  list-style: none;
+  margin: 14px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.obs-overlay-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.obs-overlay-list li > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.obs-overlay-list strong {
+  font-size: 13px;
+}
+.obs-overlay-list small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.obs-overlay-list code {
+  overflow-wrap: anywhere;
+}
+.obs-overlay-list .btn {
+  flex-shrink: 0;
+}
 .settings-divider {
   height: 1px;
   margin: 16px 0;
@@ -2016,74 +2066,6 @@ input[type="checkbox"] {
   color: var(--text-muted);
 }
 
-/* Dashboard recent-highlights strip */
-.dash-highlights-row {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-}
-.dash-highlights-row::-webkit-scrollbar {
-  height: 6px;
-}
-.dash-highlights-row::-webkit-scrollbar-track {
-  background: transparent;
-}
-.dash-highlights-row::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 3px;
-}
-.dash-highlights-row::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
-}
-.dash-highlight-item {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 8px 12px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  font: inherit;
-  text-align: left;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-}
-.dash-highlight-item:hover,
-.dash-highlight-item:focus-visible {
-  border-color: rgba(var(--accent-rgb), 0.55);
-  background: rgba(var(--accent-rgb), 0.08);
-}
-.dash-highlight-item svg {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-.dash-highlight-item.highlight-chip-kill svg {
-  color: var(--loss);
-}
-.dash-highlight-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.dash-highlight-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-}
-.dash-highlight-sub {
-  font-size: 10.5px;
-  font-family: var(--font-mono);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
 /* ── Command Palette ───────────────────────────────────────────── */
 .cmd-overlay {
   position: fixed;
@@ -2895,6 +2877,22 @@ input[type="checkbox"] {
   margin-top: 4px;
   font-family: var(--font-mono);
 }
+/* A figure with its sparkline beside it (KPI `spark`). */
+.kpi-value-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+.kpi-spark {
+  flex: 0 1 120px;
+  min-width: 0;
+  line-height: 0;
+}
+.kpi-spark .sparkline {
+  max-width: 100%;
+  height: auto;
+}
 
 body[data-theme="liquid"] .kpi {
   padding: 22px 24px;
@@ -3051,6 +3049,41 @@ body[data-theme="liquid"] .result-dot.loss {
   background: var(--accent);
   border-radius: var(--radius-pill);
   transition: width 0.4s var(--ease-spring);
+}
+/* A labelled bar row: label, bar, optional record, value. */
+.winrate-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.winrate-row-label {
+  width: 96px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.winrate-row-record {
+  width: 56px;
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.winrate-row-value {
+  width: 52px;
+  flex-shrink: 0;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* A run of result dots read as one strip. */
+.result-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 body[data-theme="liquid"] .winrate-bar {
   height: 6px;

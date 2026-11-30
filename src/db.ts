@@ -12,6 +12,7 @@ import { moveIdToName } from "./pipeline/helpers.js";
 import { FRAME_EVENTS_VERSION } from "./pipeline/frameEvents.js";
 import type { PatternData } from "./pipeline/patterns.js";
 import { buildReplaySearchTerms, buildReplaySignatureSearchKeys } from "./replaySearch.js";
+import { buildCareerDrift, type CareerDrift, type CareerWindowSums } from "./careerAnalysis";
 
 // ── Database path ────────────────────────────────────────────────────
 
@@ -2123,35 +2124,35 @@ export function getCareerOverview(): CareerOverview {
   };
 }
 
-export interface CareerDriftRow {
-  label: string;
-  early: number;
-  recent: number;
-  unit: "pct" | "num";
-}
-
-export interface CareerDrift {
-  /** Games in each window (oldest N vs newest N, never overlapping). */
-  windowGames: number;
-  rows: CareerDriftRow[];
-}
-
-/** Per-game stat columns compared early vs recent; fixed allowlist, so the SQL below is built from code only. */
-const CAREER_DRIFT_COLUMNS: { column: string; label: string; unit: "pct" | "num" }[] = [
-  { column: "neutral_win_rate", label: "neutral win rate", unit: "pct" },
-  { column: "conversion_rate", label: "conversion rate", unit: "pct" },
-  { column: "openings_per_kill", label: "openings per kill", unit: "num" },
-  { column: "avg_damage_per_opening", label: "damage per opening", unit: "num" },
-  { column: "avg_death_percent", label: "average death percent", unit: "num" },
-  { column: "edgeguard_success_rate", label: "edgeguard success rate", unit: "pct" },
-  { column: "recovery_success_rate", label: "recovery success rate", unit: "pct" },
-];
+export type { CareerDrift, CareerDriftRow } from "./careerAnalysis";
 
 /**
- * Oldest-N vs newest-N per-game averages (ordered by when the game was
- * played). Windows shrink to half the record when it is short and the
- * comparison is skipped below 10 games per window. L-cancel rate is left
- * out: a game with no L-cancel attempts stores 0, which would drag the mean.
+ * One window's totals for buildCareerDrift (careerAnalysis.ts). Sums, never
+ * per-game averages: a per-game rate stores 0 for a game with nothing in its
+ * denominator (no kills, no recovery attempts), and averaging those zeros in
+ * made fewer kills read as fewer openings per kill. Fixed column list, so the
+ * SQL is built from code only.
+ */
+const CAREER_WINDOW_SUMS_SQL = `
+  COUNT(*) as games,
+  COALESCE(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END), 0) as wins,
+  COALESCE(SUM(CASE WHEN result = 'loss' THEN 1 ELSE 0 END), 0) as losses,
+  COALESCE(SUM(neutral_wins), 0) as neutralWins,
+  COALESCE(SUM(neutral_losses), 0) as neutralLosses,
+  COALESCE(SUM(total_openings), 0) as openings,
+  COALESCE(SUM(total_conversions), 0) as conversions,
+  COALESCE(SUM(kill_conversions), 0) as kills,
+  COALESCE(SUM(avg_damage_per_opening * total_openings), 0) as damage,
+  COALESCE(SUM(recovery_attempts), 0) as recoveryAttempts,
+  COALESCE(SUM(recovery_attempts * recovery_success_rate), 0) as recoveries,
+  COALESCE(SUM(edgeguard_attempts), 0) as edgeguardAttempts,
+  COALESCE(SUM(edgeguard_attempts * edgeguard_success_rate), 0) as edgeguards`;
+
+/**
+ * Oldest-N vs newest-N games (ordered by when the game was played), each
+ * figure a ratio of the window's totals. Windows shrink to half the record
+ * when it is short and the comparison is skipped below 10 games per window.
+ * The measures and what is left out are defined in buildCareerDrift.
  */
 export function getCareerDrift(windowGames: number): CareerDrift | null {
   const db = getDb();
@@ -2160,29 +2161,17 @@ export function getCareerDrift(windowGames: number): CareerDrift | null {
     .get() as { total: number };
   const w = Math.min(Math.floor(windowGames), Math.floor(total / 2));
   if (w < 10) return null;
-  const selects = CAREER_DRIFT_COLUMNS.map((c) => `AVG(${c.column}) as ${c.column}`).join(", ");
-  const windowAvg = (order: "ASC" | "DESC") =>
+  const windowSums = (order: "ASC" | "DESC") =>
     db
       .prepare(
-        `SELECT ${selects} FROM (
-           SELECT gs.* FROM game_stats gs JOIN games g ON g.id = gs.game_id
+        `SELECT ${CAREER_WINDOW_SUMS_SQL} FROM (
+           SELECT gs.*, g.result as result FROM game_stats gs JOIN games g ON g.id = gs.game_id
            ORDER BY COALESCE(g.played_at, g.created_at) ${order}, g.id ${order}
            LIMIT ?
          )`,
       )
-      .get(w) as Record<string, number | null>;
-  const early = windowAvg("ASC");
-  const recent = windowAvg("DESC");
-  const round4 = (x: number) => Math.round(x * 10000) / 10000;
-  return {
-    windowGames: w,
-    rows: CAREER_DRIFT_COLUMNS.map((c) => ({
-      label: c.label,
-      early: round4(early[c.column] ?? 0),
-      recent: round4(recent[c.column] ?? 0),
-      unit: c.unit,
-    })),
-  };
+      .get(w) as CareerWindowSums;
+  return buildCareerDrift(w, windowSums("ASC"), windowSums("DESC"));
 }
 
 export function getStatTrend(
@@ -2338,6 +2327,33 @@ export function getOverallRecord(): { wins: number; losses: number; totalGames: 
     )
     .get() as { wins: number; losses: number; totalGames: number };
   return row;
+}
+
+/** Results of the player's games whose `played_at` sorts at or after
+ *  `floorDate` (YYYY-MM-DD), newest first, for Play Mode's session record.
+ *  `identities` are the profile's connect code and tag, matched without regard
+ *  to case as the importer matches them; a game stored for anyone else is left
+ *  out, because its result is that player's. No identities, no rows. The date
+ *  floor is a pre-filter only: `tallyPlayRecord` compares exact times. */
+export function getPlayRecordGames(
+  identities: readonly string[],
+  floorDate: string,
+): { playedAt: string | null; result: "win" | "loss" | "draw" }[] {
+  const ids = [...new Set(identities.map((id) => id.trim()).filter(Boolean))];
+  if (!ids.length) return [];
+  const marks = ids.map(() => "?").join(", ");
+  return getDb()
+    .prepare(
+      `
+    SELECT played_at as playedAt, result
+    FROM games
+    WHERE played_at IS NOT NULL
+      AND played_at >= ?
+      AND (player_tag COLLATE NOCASE IN (${marks}) OR player_connect_code COLLATE NOCASE IN (${marks}))
+    ORDER BY played_at DESC, id DESC
+  `,
+    )
+    .all(floorDate, ...ids, ...ids) as { playedAt: string | null; result: "win" | "loss" | "draw" }[];
 }
 
 // ── Dashboard highlights ────────────────────────────────────────────
@@ -4247,6 +4263,11 @@ export interface CharacterGameStat {
   shieldPressureSequences: number;
   shieldPressureAvgDamage: number;
   playedAt: string | null;
+  /** games.id, so a row can link to its game. */
+  gameId: number;
+  result: "win" | "loss" | "draw";
+  opponentCharacter: string;
+  opponentTag: string;
 }
 
 export function getCharacterGameStats(character: string): CharacterGameStat[] {
@@ -4272,7 +4293,11 @@ export function getCharacterGameStats(character: string): CharacterGameStat[] {
       gs.power_shield_count as powerShieldCount,
       gs.shield_pressure_sequences as shieldPressureSequences,
       gs.shield_pressure_avg_damage as shieldPressureAvgDamage,
-      g.played_at as playedAt
+      g.played_at as playedAt,
+      g.id as gameId,
+      g.result as result,
+      g.opponent_character as opponentCharacter,
+      g.opponent_tag as opponentTag
     FROM games g
     JOIN game_stats gs ON gs.game_id = g.id
     WHERE g.player_character = ?

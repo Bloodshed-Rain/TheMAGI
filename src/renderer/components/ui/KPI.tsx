@@ -8,6 +8,8 @@ interface KPIProps {
   value: ReactNode;
   sub?: ReactNode;
   subTone?: KpiTone;
+  /** A small chart drawn beside the figure, such as a Sparkline of the games behind it. */
+  spark?: ReactNode;
   /**
    * The figure is not known yet. Shows the label over shimmering placeholders
    * instead of a value, so a "0" that was never measured is never on screen.
@@ -78,7 +80,7 @@ function useCountUp(final: string | null): string | null {
   return interim;
 }
 
-export function KPI({ label, value, sub, subTone = "neutral", loading = false }: KPIProps) {
+export function KPI({ label, value, sub, subTone = "neutral", spark, loading = false }: KPIProps) {
   const subColor = subTone === "good" ? "var(--win)" : subTone === "bad" ? "var(--loss)" : "var(--text-secondary)";
   const text = !loading && (typeof value === "string" || typeof value === "number") ? String(value) : null;
   const interim = useCountUp(text);
@@ -107,6 +109,20 @@ export function KPI({ label, value, sub, subTone = "neutral", loading = false }:
     );
   }
 
+  const figure = (
+    <div className="kpi-value">
+      {interim != null ? (
+        <>
+          {/* Assistive tech reads the real figure from the first frame; the counting digits are visual only. */}
+          <span aria-hidden="true">{interim}</span>
+          <span className="sr-only">{text}</span>
+        </>
+      ) : (
+        value
+      )}
+    </div>
+  );
+
   return (
     <div
       className={flash ? `kpi kpi-flash-${flash}` : "kpi"}
@@ -115,17 +131,14 @@ export function KPI({ label, value, sub, subTone = "neutral", loading = false }:
       }}
     >
       <div className="kpi-label">{label}</div>
-      <div className="kpi-value">
-        {interim != null ? (
-          <>
-            {/* Assistive tech reads the real figure from the first frame; the counting digits are visual only. */}
-            <span aria-hidden="true">{interim}</span>
-            <span className="sr-only">{text}</span>
-          </>
-        ) : (
-          value
-        )}
-      </div>
+      {spark ? (
+        <div className="kpi-value-row">
+          {figure}
+          {spark}
+        </div>
+      ) : (
+        figure
+      )}
       {sub !== undefined && (
         <div className="kpi-sub" style={{ color: subColor }}>
           {sub}

@@ -9,9 +9,12 @@ import {
   CAREER_RECENT_WINDOW_GAMES,
   CAREER_TOP_CHARACTERS,
   CAREER_TOP_MATCHUPS,
+  selectCareerProgress,
   type CareerAnalysisResult,
+  type CareerProgress,
 } from "../../careerAnalysis.js";
 import { EVENT_SAMPLE_GUARDS, type CharacterBlurbResult } from "../../characterEventProfile.js";
+import { CHARACTER_READ_CACHE_SCOPE } from "../../characterRead.js";
 import { buildCoachingContext } from "../../coachingContext.js";
 import {
   getDb,
@@ -429,9 +432,9 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     return analysis;
   });
 
-  // Character identity blurb — short scouting-report summary of how the player
-  // pilots one character, grounded in the v10-v14 per-instance event profile.
-  // Non-streaming; cached under scope='character-blurb' until force-refreshed.
+  // "The read" on a character page: a short summary of the player's games with
+  // one character, grounded in the v10-v14 per-instance event profile.
+  // Non-streaming; cached under CHARACTER_READ_CACHE_SCOPE until force-refreshed.
   safeHandle(
     "analyze:characterBlurb",
     async (_e, character: string, force?: boolean): Promise<CharacterBlurbResult> => {
@@ -445,9 +448,11 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       if (!force) {
         const cached = db
           .prepare(
-            "SELECT analysis_text, model_used, created_at FROM coaching_analyses WHERE scope = 'character-blurb-plain-v2' AND scope_identifier = ? ORDER BY created_at DESC LIMIT 1",
+            "SELECT analysis_text, model_used, created_at FROM coaching_analyses WHERE scope = ? AND scope_identifier = ? ORDER BY created_at DESC LIMIT 1",
           )
-          .get(character) as { analysis_text: string; model_used: string; created_at: string } | undefined;
+          .get(CHARACTER_READ_CACHE_SCOPE, character) as
+          | { analysis_text: string; model_used: string; created_at: string }
+          | undefined;
         if (cached) {
           return {
             text: cached.analysis_text,
@@ -470,7 +475,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       );
 
       const modelUsed = llmConfig.modelId || "pollinations";
-      insertCoachingAnalysis(null, null, modelUsed, text, "character-blurb-plain-v2", character);
+      insertCoachingAnalysis(null, null, modelUsed, text, CHARACTER_READ_CACHE_SCOPE, character);
       return { text, modelUsed, createdAt: new Date().toISOString(), cached: false };
     },
   );
@@ -544,6 +549,20 @@ function buildCareerPromptData(overview: CareerOverview): CareerPromptData {
 }
 
 /**
+ * The career card's "then → now" figures, read from the database at request
+ * time (not stored with the analysis text), so they always cover the games
+ * recorded now. A failed query leaves the card without them, not without text.
+ */
+function careerProgressNow(): CareerProgress | null {
+  try {
+    return selectCareerProgress(getCareerDrift(CAREER_DRIFT_WINDOW_GAMES));
+  } catch (err) {
+    console.warn("[coaching] career progress unavailable:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
  * One cached career analysis per prompt version. `scope_identifier` stores
  * the game count it covered, so the Dashboard can say how many games a
  * refresh would add. Streams over analyze:stream like the other scopes.
@@ -570,6 +589,7 @@ async function runCareerAnalysis(force: boolean, streamId?: string): Promise<Car
     if (cached) {
       return {
         text: cached.analysis_text,
+        progress: careerProgressNow(),
         gamesAnalyzed: Number(cached.scope_identifier) || overview.games,
         gamesNow: overview.games,
         modelUsed: cached.model_used,
@@ -613,6 +633,7 @@ async function runCareerAnalysis(force: boolean, streamId?: string): Promise<Car
   );
   return {
     text: analysis,
+    progress: careerProgressNow(),
     gamesAnalyzed: overview.games,
     gamesNow: overview.games,
     modelUsed,

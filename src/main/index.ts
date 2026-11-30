@@ -36,6 +36,7 @@ import { shutdownEmbeddedReplay } from "./handlers/embeddedReplay";
 import { shutdownExternalDolphin } from "./handlers/dolphin";
 import { shutdownPlaySession } from "./handlers/play";
 import { shutdownCornerman } from "./handlers/cornerman";
+import { startObsIntegration, shutdownObsIntegration } from "./handlers/obs";
 
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
@@ -236,6 +237,8 @@ app.whenReady().then(() => {
 
   setupIPC();
   createWindow();
+  // OBS overlays and remote control, when the player has turned them on.
+  startObsIntegration();
 
   // Auto-updater — checks for updates silently on launch.
   // Only runs in production (packaged app), not in dev.
@@ -263,6 +266,7 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   shutdownCornerman();
+  shutdownObsIntegration();
   const watcher = getFileWatcher();
   if (watcher) {
     watcher.close();

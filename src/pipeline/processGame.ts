@@ -142,8 +142,29 @@ export function processGame(
 
   const frameEvents = extractFrameEvents(stats.conversions, stats.stocks, frames, lastFrame, stageId, p0Index, p1Index);
 
-  const p0Insights = buildDerivedInsights(p0Index, p1Index, stats, frames, lastFrame, stageId, frameEvents, 0);
-  const p1Insights = buildDerivedInsights(p1Index, p0Index, stats, frames, lastFrame, stageId, frameEvents, 1);
+  const characterBySlot: [string, string] = [p0Summary.character, p1Summary.character];
+  const p0Insights = buildDerivedInsights(
+    p0Index,
+    p1Index,
+    stats,
+    frames,
+    lastFrame,
+    stageId,
+    frameEvents,
+    0,
+    characterBySlot,
+  );
+  const p1Insights = buildDerivedInsights(
+    p1Index,
+    p0Index,
+    stats,
+    frames,
+    lastFrame,
+    stageId,
+    frameEvents,
+    1,
+    characterBySlot,
+  );
 
   const p0Highlights = detectHighlights(
     gameSummary,

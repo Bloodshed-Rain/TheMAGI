@@ -65,6 +65,13 @@ describe("Play Mode module catalog", () => {
     expect(PLAY_PANEL_DEFS.map((def) => def.id).sort()).toEqual(Object.keys(PLAY_PANELS).sort());
     for (const def of PLAY_PANEL_DEFS) expect(def.description.length).toBeGreaterThan(0);
   });
+  it("offers the session record as a stream module that needs no live session", () => {
+    expect(PLAY_PANEL_DEFS.find((def) => def.id === "record")).toMatchObject({ category: "stream", needsLive: false });
+    expect(resolvePlayLayout({ left: { panels: ["record", "inputs"] } }).left.panels).toEqual(["record", "inputs"]);
+    // No built-in scene changes: the module is opt-in from the tray.
+    for (const preset of ["minimal", "coaching", "practice"] as const)
+      expect(playPanelSide(playPreset(preset), "record")).toBeNull();
+  });
   it("clamps and rounds a dragged sidebar width", () => {
     expect(clampPlaySidebarWidth(12)).toBe(200);
     expect(clampPlaySidebarWidth(9000)).toBe(380);

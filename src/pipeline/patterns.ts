@@ -364,6 +364,14 @@ const SITUATION_MIN: Record<string, number> = {
   oos: EVENT_SAMPLE_GUARDS.habitSituationMin,
 };
 
+/** How far the player went to edgeguard, as a clause after "you" (recoveryEvents depth ranks). */
+const EDGEGUARD_DEPTH_CLAUSE: Record<string, string> = {
+  onstage: "stayed on stage",
+  ledge: "went to the ledge",
+  shallow: "went just offstage",
+  deep: "went deep offstage",
+};
+
 const VERDICT_TEXT: Record<string, string> = {
   NO_DI: "no DI input",
   WRONG_DI: "DI with no survival benefit",
@@ -601,7 +609,7 @@ export function formatRecurringPatterns(
 
   // Whiff ledger.
   const capture = line(
-    "Opponent whiffed in range while you could act — you punished",
+    "Opponent missed an attack in range while you could act — you punished",
     compareRate(
       columns,
       (p) => ({ n: p.whiffCapture.punished, d: p.whiffCapture.opportunities }),
@@ -609,12 +617,15 @@ export function formatRecurringPatterns(
     ),
   );
   if (capture) {
-    lines.push("Free punishes (whiff ledger; combo-filler and offstage recovery specials excluded):", capture);
+    lines.push(
+      "Missed attacks (whiffs); misses inside a combo and offstage recovery specials are not counted:",
+      capture,
+    );
 
     const left = broad.whiffCapture.unpunishedByMove.slice(0, 3);
     if (left.length > 0) {
       lines.push(
-        `  Their whiffs most often left unpunished (${broad.label}): ${left.map((m) => `${m.move} x${m.count}`).join(", ")}`,
+        `  Their missed attacks you most often did not punish (${broad.label}): ${left.map((m) => `${m.move} x${m.count}`).join(", ")}`,
       );
     }
     const exposed = [...broad.whiffExposure]
@@ -623,7 +634,7 @@ export function formatRecurringPatterns(
       .slice(0, 3);
     if (exposed.length > 0) {
       lines.push(
-        `  Your punishable whiffs that got punished (${broad.label}): ${exposed.map((w) => `${w.move} ${rate(w.punished, w.opportunities, false)}`).join(", ")}`,
+        `  Your own missed attacks in range that the opponent punished (${broad.label}): ${exposed.map((w) => `${w.move} ${rate(w.punished, w.opportunities, false)}`).join(", ")}`,
       );
     }
     lines.push("");
@@ -631,7 +642,7 @@ export function formatRecurringPatterns(
 
   // Shield.
   const shield = line(
-    "You took the punish",
+    "You punished",
     compareRate(
       columns,
       (p) => ({ n: p.shieldDefense.taken, d: p.shieldDefense.taken + p.shieldDefense.missed }),
@@ -640,7 +651,7 @@ export function formatRecurringPatterns(
   );
   if (shield) {
     lines.push(
-      "Shield defense — final block of a string where you were actionable ≥8 frames before the attacker, who was grounded within estimated grab distance:",
+      "After blocking — the last blocked hit of a string, when you could act at least 8 frames before the attacker, who was grounded within estimated grab distance:",
       shield,
     );
 
@@ -650,11 +661,11 @@ export function formatRecurringPatterns(
       .slice(0, 3);
     if (worst.length > 0) {
       lines.push(
-        `  Most missed after blocking (${broad.label}): ${worst.map((m) => `${m.move} — missed ${m.missed} of ${m.taken + m.missed}`).join("; ")}`,
+        `  Most often not punished after blocking (${broad.label}): ${worst.map((m) => `${m.move} — not punished ${m.missed} of ${m.taken + m.missed}`).join("; ")}`,
       );
     }
     const pressure = line(
-      "Your pressure left them that same punish window",
+      "Your strings that ended on their shield and left them able to act that much earlier (same definition)",
       compareRate(
         columns,
         (p) => ({ n: p.shieldPressure.unsafe, d: p.shieldPressure.graded }),
@@ -667,14 +678,17 @@ export function formatRecurringPatterns(
 
   // Recovery + edgeguards.
   const rec = line(
-    "Your recoveries ending in death",
+    "Your recoveries that ended in a lost stock",
     compareRate(columns, (p) => ({ n: p.recovery.died, d: p.recovery.spans }), EVENT_SAMPLE_GUARDS.recoveryRouteMin),
   );
   if (rec) {
-    lines.push("Recovery (offstage spans; depth × outcome numbers are descriptive, not causal):", rec);
+    lines.push(
+      "Recovery (one entry per time you were offstage; height and how-far-out numbers are descriptive, not causal):",
+      rec,
+    );
     for (const route of ["high", "mid", "low"]) {
       const l = line(
-        `${route} route — died`,
+        `coming back ${route} — lost the stock`,
         compareRate(
           columns,
           (p) => {
@@ -687,7 +701,7 @@ export function formatRecurringPatterns(
       if (l) lines.push(l);
     }
     const eg = line(
-      "Opponent recoveries you killed (your edgeguarding)",
+      "Opponent recoveries where you took the stock (your edgeguarding)",
       compareRate(
         columns,
         (p) => ({ n: p.edgeguard.kills, d: p.edgeguard.opportunities }),
@@ -697,7 +711,7 @@ export function formatRecurringPatterns(
     if (eg) lines.push(eg);
     for (const depth of ["onstage", "ledge", "shallow", "deep"]) {
       const l = line(
-        `kills when your deepest commitment was ${depth}`,
+        `stocks taken when the furthest you went was: ${EDGEGUARD_DEPTH_CLAUSE[depth]}`,
         compareRate(
           columns,
           (p) => {
@@ -732,21 +746,21 @@ export function formatPatternBreakdown(rows: PatternData[]): string[] {
     const punishedOf = p.habits.reduce((s, h) => s + h.punishedOf, 0);
     const punished = p.habits.reduce((s, h) => s + h.punished, 0);
     const habitCell = cell(punished, punishedOf, EVENT_SAMPLE_GUARDS.habitSituationMin);
-    if (habitCell) parts.push(`ledge/knockdown/OOS options punished ${habitCell}`);
+    if (habitCell) parts.push(`ledge, knockdown and out-of-shield options that got punished ${habitCell}`);
     const noDI = cell(p.deaths.verdicts.NO_DI ?? 0, p.deaths.total, EVENT_SAMPLE_GUARDS.deathVerdictMin);
-    if (noDI) parts.push(`deaths with no DI input ${noDI}`);
+    if (noDI) parts.push(`lost stocks with no DI input ${noDI}`);
     const capture = cell(p.whiffCapture.punished, p.whiffCapture.opportunities, EVENT_SAMPLE_GUARDS.whiffCaptureMin);
-    if (capture) parts.push(`their punishable whiffs you punished ${capture}`);
+    if (capture) parts.push(`their missed attacks in range that you punished ${capture}`);
     const shield = cell(
       p.shieldDefense.taken,
       p.shieldDefense.taken + p.shieldDefense.missed,
       EVENT_SAMPLE_GUARDS.shieldGradeMin,
     );
-    if (shield) parts.push(`shield punish windows you took ${shield}`);
+    if (shield) parts.push(`chances to hit back after blocking that you punished ${shield}`);
     const recovery = cell(p.recovery.died, p.recovery.spans, EVENT_SAMPLE_GUARDS.recoveryRouteMin);
-    if (recovery) parts.push(`your recoveries ending in death ${recovery}`);
+    if (recovery) parts.push(`your recoveries that ended in a lost stock ${recovery}`);
     const edgeguard = cell(p.edgeguard.kills, p.edgeguard.opportunities, EVENT_SAMPLE_GUARDS.recoveryRouteMin);
-    if (edgeguard) parts.push(`their recoveries you killed ${edgeguard}`);
+    if (edgeguard) parts.push(`their recoveries where you took the stock ${edgeguard}`);
     if (parts.length === 0) continue;
     out.push(`  ${p.label} (${p.games} games): ${parts.join("; ")}`);
   }

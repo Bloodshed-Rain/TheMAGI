@@ -5,6 +5,8 @@ import { spawn } from "child_process";
 import { screen, globalShortcut } from "electron";
 import { loadConfig, saveConfig } from "../../config";
 import type { PlayBounds, PlayCoachingSetup } from "../../playMode";
+import { playRecordQueryFloor, playRecordWindowStart, tallyPlayRecord, type PlayRecord } from "../../playRecord";
+import { getPlayRecordGames } from "../../db";
 import { getActiveModelId, getApiKey } from "../../llm";
 import { PROVIDER_BY_ID } from "../../llmProviders";
 import { readSlippiReplaySettings, readSlippiSpectatorSettings, selectPlayReplayFolder } from "../../slippiReplaySetup";
@@ -13,6 +15,7 @@ import { PlaySessionController } from "../playSession";
 import { PlayPresentation, GAME_ONLY_SHORTCUT } from "../playPresentation";
 import { PlayInputStream } from "../playInputStream";
 import { getMainWindow } from "../state";
+import { publishLiveFeed } from "../liveFeed";
 import { validatePath, type SafeHandleFn } from "../ipc";
 
 const native = () => require("../native/win32Embed.js") as typeof import("../native/win32Embed");
@@ -87,9 +90,27 @@ const inputStream = new PlayInputStream({
     const config = loadConfig();
     return config.connectCode || config.targetPlayer || null;
   },
-  publishSamples: (samples) => publishPlay("play:input", samples),
-  publishStatus: (status) => publishPlay("play:inputStatus", status),
+  publishSamples: (samples) => {
+    publishPlay("play:input", samples);
+    publishLiveFeed({ type: "input", samples });
+  },
+  publishStatus: (status) => {
+    publishPlay("play:inputStatus", status);
+    publishLiveFeed({ type: "inputStatus", status });
+  },
 });
+// Two things can show the input display: the Play Mode module and an OBS
+// browser source. The stream stays connected while either one is showing it.
+const inputWatchers = { window: false, overlay: false };
+function syncInputWatching(): void {
+  inputStream.setWatching(inputWatchers.window || inputWatchers.overlay);
+}
+/** An OBS input-display overlay connected, or the last one went away. */
+export function setOverlayInputWatching(watching: boolean): void {
+  if (inputWatchers.overlay === watching) return;
+  inputWatchers.overlay = watching;
+  syncInputWatching();
+}
 
 function coachingSetup(): PlayCoachingSetup {
   const config = loadConfig();
@@ -144,6 +165,20 @@ function coachingSetup(): PlayCoachingSetup {
       (aiReady
         ? `${info!.label} selected. Provider availability is checked when generating advice.`
         : "AI coaching is not configured. Live stats and replay importing work without AI; choose a provider and model in Settings → AI."),
+  };
+}
+
+/** Wins and losses since the day of play began or the player's last reset. */
+export function currentPlayRecord(): PlayRecord {
+  const config = loadConfig();
+  const identities = [config.connectCode, config.targetPlayer].filter((id): id is string => Boolean(id?.trim()));
+  const { since, fromReset } = playRecordWindowStart(config.playRecordResetAt, new Date());
+  const games = identities.length ? getPlayRecordGames(identities, playRecordQueryFloor(since)) : [];
+  return {
+    ...tallyPlayRecord(games, since.getTime()),
+    since: since.toISOString(),
+    fromReset,
+    identified: identities.length > 0,
   };
 }
 
@@ -266,6 +301,12 @@ export function registerPlayHandlers(safeHandle: SafeHandleFn): void {
     saveConfig({ replayFolder: setup.replayFolder, cornermanLiveStatsEnabled: true });
     return setup;
   });
+  safeHandle("play:record", () => currentPlayRecord());
+  safeHandle("play:recordReset", () => {
+    saveConfig({ playRecordResetAt: new Date().toISOString() });
+    publishLiveFeed({ type: "recordChanged" });
+    return currentPlayRecord();
+  });
   safeHandle("play:status", () => controller.getStatus());
   safeHandle("play:start", (_e, bounds: PlayBounds) => controller.open(bounds));
   safeHandle("play:show", (_e, bounds: PlayBounds) => {
@@ -280,7 +321,8 @@ export function registerPlayHandlers(safeHandle: SafeHandleFn): void {
   safeHandle("play:stop", () => controller.stop());
   safeHandle("play:inputWatch", (_e, watching: boolean) => {
     if (typeof watching !== "boolean") throw new Error("Invalid input display state");
-    inputStream.setWatching(watching);
+    inputWatchers.window = watching;
+    syncInputWatching();
     return inputStream.getStatus();
   });
 }

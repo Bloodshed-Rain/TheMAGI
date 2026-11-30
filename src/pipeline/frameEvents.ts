@@ -20,6 +20,9 @@ import { computeDeathVerdicts, extractThrowDIRecords } from "./measuredDI.js";
 import { extractRecoverySpans } from "./recoveryEvents.js";
 import { extractShieldBlocks } from "./shieldEvents.js";
 import { extractWhiffEvents } from "./whiffEvents.js";
+import { collectItemHits, type ItemHitRecord } from "../peachItems.js";
+
+export type { ItemHitRecord };
 
 // ── Action state constants not named in slippi-js's State table ────────
 // Verified against the community action-state map. The slippi-js enum
@@ -181,6 +184,15 @@ export interface HabitInstance {
   pressured: boolean;
   /** A conversion against this player started within the punish window. */
   punished: boolean;
+  /**
+   * Punished options only: the player's percent when the opponent's punish
+   * ended minus their percent when the situation began. Absent when the
+   * option was not punished or no opposing conversion could be matched.
+   * Computed per game for the coaching prompt, not persisted.
+   */
+  punishDamage?: number;
+  /** Punished options only: that same punish ended in a lost stock. Not persisted. */
+  punishTookStock?: boolean;
 }
 
 export interface AttackInstance {
@@ -312,6 +324,12 @@ export interface GameFrameEvents {
   /** Attack commitments per slot. Computed, not persisted (Phase 2 consumers). */
   attacks: [AttackInstance[], AttackInstance[]];
   neutralSegments: NeutralSegment[];
+  /**
+   * Hits dealt by pulled items (Peach's turnips and rare pulls), each tied to
+   * the item that dealt it. Computed, not persisted — move ids in the stored
+   * conversion rows are unchanged.
+   */
+  itemHits: ItemHitRecord[];
 }
 
 // ── Small state predicates ────────────────────────────────────────────
@@ -962,6 +980,38 @@ export function isHabitPunished(
   );
 }
 
+/**
+ * What a punished option cost: the opposing conversion the punish belongs to
+ * (one that started inside the punish window, or was already running and
+ * landed a hit inside it — a tech chase or ledge trap continues the earlier
+ * conversion), measured from the player's percent when the situation began to
+ * their percent when that conversion ended. Null when no opposing conversion
+ * overlaps the window, so the cost is never guessed.
+ */
+export function habitPunishCost(
+  habit: Pick<HabitInstance, "playerSlot" | "frame" | "percent">,
+  frames: FramesType,
+  playerIndex: number,
+  conversionRecords: ConversionRecord[],
+  lastFrame: number,
+): { damage: number; tookStock: boolean } | null {
+  const windowEnd = habitPunishWindowEnd(frames, playerIndex, habit.frame, lastFrame);
+  const against = conversionRecords.filter((c) => c.attackerSlot !== habit.playerSlot);
+  const punish =
+    against.find((c) => c.startFrame >= habit.frame && c.startFrame <= windowEnd) ??
+    against.find(
+      (c) =>
+        c.startFrame < habit.frame &&
+        (c.endFrame ?? lastFrame) >= habit.frame &&
+        c.moves.some((m) => m.frame >= habit.frame && m.frame <= windowEnd),
+    );
+  if (!punish) return null;
+  return {
+    damage: Math.max(0, Math.round(punish.endPercent - habit.percent)),
+    tookStock: punish.didKill,
+  };
+}
+
 // ── Entry point ───────────────────────────────────────────────────────
 
 export function extractFrameEvents(
@@ -1007,10 +1057,16 @@ export function extractFrameEvents(
 
   const indexBySlot: [number, number] = [p0Index, p1Index];
   const habits: HabitInstance[] = rawHabits
-    .map((h) => ({
-      ...h,
-      punished: isHabitPunished(h, frames, indexBySlot[h.playerSlot], conversionRecords, lastFrame),
-    }))
+    .map((h) => {
+      const playerIndex = indexBySlot[h.playerSlot];
+      const punished = isHabitPunished(h, frames, playerIndex, conversionRecords, lastFrame);
+      const cost = punished ? habitPunishCost(h, frames, playerIndex, conversionRecords, lastFrame) : null;
+      return {
+        ...h,
+        punished,
+        ...(cost ? { punishDamage: cost.damage, punishTookStock: cost.tookStock } : {}),
+      };
+    })
     .sort((a, b) => a.frame - b.frame);
 
   const attacks: [AttackInstance[], AttackInstance[]] = [
@@ -1024,6 +1080,8 @@ export function extractFrameEvents(
 
   const whiffs = extractWhiffEvents(frames, lastFrame, stageId, [p0Index, p1Index], attacks, conversionRecords);
 
+  const itemHits = collectItemHits({ frames, conversions, indexBySlot });
+
   return {
     conversions: conversionRecords,
     stocks: stockRecords,
@@ -1034,5 +1092,6 @@ export function extractFrameEvents(
     whiffs,
     attacks,
     neutralSegments,
+    itemHits,
   };
 }

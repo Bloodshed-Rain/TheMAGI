@@ -8,275 +8,562 @@
   padding: 0 24px;
 }
 
+/* ── Dashboard page ────────────────────────────────────────────────
+   One column of sections with even gaps: the career card beside the best
+   character, the last 20 games, then recent games beside highlights. */
+.dash {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.dash .card,
+.dash .kpi-grid,
+.dash .page-header {
+  margin-bottom: 0;
+}
+
 .dash-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.dash-split {
-  display: grid;
-  grid-template-columns: minmax(420px, 2fr) minmax(320px, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
-}
-[data-density="compact"] .dash-split {
-  gap: 10px;
-  margin-bottom: 10px;
-}
-/* Left column of the split: Recent Form, then the best-character panel, which
-   takes whatever height the column has left. */
-.dash-split-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.dash-split-main > .dash-best {
-  flex: 1 0 auto;
-}
-/* The whole-record analysis matches the left column's height and scrolls inside
-   it, so neither column leaves a blank area under its content. */
-.dash-career-card {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.dash-career-card .dash-oracle-body {
-  flex: 1 1 0;
-  min-height: 280px;
-  max-height: none;
-}
-@media (max-width: 1100px) {
-  .dash-split {
-    grid-template-columns: 1fr;
-  }
-  .dash-career-card .dash-oracle-body {
-    flex: none;
-    min-height: 0;
-    max-height: min(420px, 60vh);
-  }
-  .dash-spark-grid {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  }
-}
-
-.dash-dot-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-.dash-spark-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-.dash-spark-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
-}
-.dash-spark-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 2px;
-}
-.dash-spark-label {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.dash-spark-value {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-.dash-section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.dash-oracle-body {
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-  max-height: min(420px, 60vh);
-  overflow-y: auto;
-}
-.dash-oracle-body p:first-child {
-  margin-top: 0;
-}
-
-/* Dashboard: analysis of every recorded game (CareerInsightCard) */
-.dash-career-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 0 0 10px;
 }
-.dash-career-error {
+
+.dash-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 16px;
+}
+.dash-row > * {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.dash-row > .dash-row-main {
+  flex: 1.6 1 460px;
+}
+
+.dash-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.dash-card-head .card-title {
+  margin-bottom: 0;
+}
+.dash-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dash-link-btn.btn-icon-small {
+  padding: 4px 10px;
+}
+.dash-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.dash-card-empty {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* ── Lead card: Your Melee career so far (CareerLeadCard) ────────────
+   What the player does well, then what has improved since their first
+   games. Outlined numerals rank the strengths; each improvement is a tile
+   with its two values on one track. What to fix lives in the analysis the
+   card opens, not here. */
+.dash-career {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  gap: 20px;
+  padding: 28px 32px;
+}
+.dash-career-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dash-career-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--win) 12%, transparent);
+  color: var(--win);
+}
+.dash-career-heading {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+.dash-career-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dash-career-subhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.dash-career-subhead h3 {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--win);
+}
+.dash-career-lede {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text);
+}
+.dash-career-text {
+  max-width: 66ch;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+.dash-career-text p {
+  margin: 0;
+}
+.dash-career-text p + p,
+.dash-career-text ul,
+.dash-career-text ol {
+  margin: 8px 0 0;
+}
+.dash-career-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.dash-career-error {
+  color: var(--loss);
+}
+
+/* Strengths: a ranked list, one row each. */
+.dash-career-strengths {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dash-career-strength {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.dash-career-strength:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+.dash-career-strength:last-child {
+  padding-bottom: 0;
+}
+.dash-career-rank {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--win) 75%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.dash-career-strength-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dash-career-strength-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+/* Improvements: then → now, with both values on one track. */
+.dash-career-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+}
+.dash-career-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--win) 5%, transparent);
+}
+.dash-career-tile-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.dash-career-tile-values {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.dash-career-tile-then,
+.dash-career-tile-arrow {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dash-career-tile-now {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.dash-career-track {
+  position: relative;
+  height: 12px;
+  margin: 2px 5px;
+}
+.dash-career-track::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: 5px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+.dash-career-track-span {
+  position: absolute;
+  top: 5px;
+  height: 2px;
+  left: min(var(--then), var(--now));
+  width: max(var(--then) - var(--now), var(--now) - var(--then));
+  background: var(--win);
+}
+.dash-career-track-then,
+.dash-career-track-now {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.dash-career-track-then {
+  left: var(--then);
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--text-muted);
+  background: var(--surface-1);
+}
+.dash-career-track-now {
+  left: var(--now);
+  width: 10px;
+  height: 10px;
+  background: var(--win);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--win) 22%, transparent);
+}
+.dash-career-tile-change {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--win);
+  font-variant-numeric: tabular-nums;
+}
+.dash-career-tile-counts {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-career-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: auto;
+}
+.dash-career-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-/* Dashboard: best character (BestCharacterCard). The figure reuses the
-   Characters hero art, so it floats and carries the wireframe idle. */
-.dash-best {
-  container-type: inline-size;
+/* The whole analysis, opened from the lead card. */
+.dash-analysis-anchor {
+  scroll-margin-top: 16px;
+}
+.dash-analysis {
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
-.dash-best-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
-  flex: 1 0 auto;
+.dash-oracle-body {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
 }
-.dash-best-stage.has-tiles {
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) minmax(0, 1fr);
+.dash-oracle-body p:first-child {
+  margin-top: 0;
 }
-.dash-best-stage:not(.has-tiles) .dash-best-flank {
-  display: none;
+
+/* ── Best character (BestCharacterCard). The figure reuses the Characters
+   hero art, so it floats and carries the wireframe idle. ─────────────── */
+.dash-best {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .dash-best-figure {
   position: relative;
-  height: clamp(220px, 24vw, 300px);
+  height: 210px;
   display: grid;
   place-items: center;
-}
-.dash-best-figure .dash-best-art {
-  width: 100%;
 }
 .dash-best-emoji {
   font-size: 120px;
   line-height: 1;
 }
-.dash-best-flank {
-  display: flex;
-  min-width: 0;
-}
-.dash-best-flank--left {
-  justify-content: flex-end;
-  text-align: right;
-}
-.dash-best-tile {
-  min-width: 0;
-  max-width: 280px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface-2) 84%, transparent);
-}
-.dash-best-tile--good {
-  border-color: color-mix(in srgb, var(--win) 45%, var(--border));
-}
-.dash-best-tile--work {
-  border-color: color-mix(in srgb, var(--caution) 45%, var(--border));
-}
-.dash-best-tile-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.dash-best-tile--good .dash-best-tile-eyebrow {
-  color: var(--win);
-}
-.dash-best-tile--work .dash-best-tile-eyebrow {
-  color: var(--caution);
-}
-.dash-best-tile-label {
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-.dash-best-tile-value {
-  margin-top: 6px;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-.dash-best-tile-value span {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-.dash-best-tile-detail {
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
 .dash-best-copy {
-  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   text-align: center;
 }
 .dash-best-name {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.1;
   color: var(--char-color, var(--text));
 }
 .dash-best-record {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
   font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.dash-best-sentence {
-  max-width: 62ch;
-  margin: 12px auto 0;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--text-secondary);
+.dash-best-wins {
+  color: var(--win);
 }
-.dash-best-sentence strong {
+.dash-best-losses {
+  color: var(--loss);
+}
+.dash-best-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+.dash-best-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.dash-best-row:last-child {
+  padding-bottom: 0;
+}
+.dash-best-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dash-best-row-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.dash-best-row-eyebrow--good {
+  color: var(--win);
+}
+.dash-best-row-eyebrow--work {
+  color: var(--caution);
+}
+.dash-best-row-label {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
 }
-.dash-best-note {
-  max-width: 70ch;
-  margin: 8px auto 0;
+.dash-best-row-detail {
   font-size: 11px;
-  line-height: 1.5;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dash-best-row-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.dash-best-sentence {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.dash-best-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--text-muted);
 }
-@container (max-width: 620px) {
-  .dash-best-stage.has-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .dash-best-stage.has-tiles .dash-best-figure {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-  .dash-best-flank--left {
-    justify-content: stretch;
-    text-align: left;
-  }
-  .dash-best-tile {
-    max-width: none;
-    width: 100%;
-  }
+
+/* ── Last 20 games ─────────────────────────────────────────────────── */
+.dash-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dash-form-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.dash-form-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.dash-form-title h3 {
+  margin: 0;
+}
+.dash-form-record {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.dash-form-aside {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ── Recent games ──────────────────────────────────────────────────── */
+.dash-games,
+.dash-reel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dash-games-table {
+  min-width: 520px;
+}
+.dash-games-row {
+  cursor: pointer;
+}
+.dash-games-matchup {
+  font-weight: 600;
+}
+.dash-games-matchup span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.dash-games-quiet {
+  color: var(--text-secondary);
+}
+
+/* ── Recent highlights (RecentHighlightList) ───────────────────────── */
+.dash-reel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dash-reel-item {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.dash-reel-list li:last-child .dash-reel-item {
+  padding-bottom: 0;
+}
+.dash-reel-item svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.dash-reel-item.highlight-chip-kill svg {
+  color: var(--loss);
+}
+.dash-reel-item:hover .dash-reel-label,
+.dash-reel-item:focus-visible .dash-reel-label {
+  color: var(--accent-hover);
+}
+.dash-reel-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dash-reel-vs {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-reel-time {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }

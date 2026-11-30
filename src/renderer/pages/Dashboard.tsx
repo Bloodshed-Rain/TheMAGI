@@ -1,16 +1,18 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { useRecentGames, useOverallRecord, useDashboardHighlights } from "../hooks/queries";
+import { useRecentGames, useOverallRecord } from "../hooks/queries";
 import { Card } from "../components/ui/Card";
 import { KPI } from "../components/ui/KPI";
-import { RecentHighlightReel } from "../components/HighlightReel";
+import { RecentHighlightList } from "../components/HighlightReel";
 import { DataTable } from "../components/ui/DataTable";
 import { ResultDot } from "../components/ui/ResultDot";
 import { Sparkline } from "../components/ui/Sparkline";
 import { EmptyState } from "../components/ui/EmptyState";
 import { CoachingCards } from "../components/CoachingCards";
 import { BestCharacterCard } from "../components/BestCharacterCard";
+import { CareerLeadCard, type CareerAnalysisState } from "../components/CareerLeadCard";
+import { extractCareerLead, leadSectionsShown, withoutSections } from "../utils/careerLead";
+import { DASHBOARD_FORM_WINDOW, compareWindows, describeChange, type WindowComparison } from "../dashboardFigures";
 
 interface RecentGame {
   id: number;
@@ -22,38 +24,33 @@ interface RecentGame {
   result: "win" | "loss" | "draw";
   playerFinalStocks: number;
   opponentFinalStocks: number;
-  neutralWinRate: number;
-  lCancelRate: number;
-  conversionRate: number;
-  avgDamagePerOpening: number;
+  neutralWinRate: number | null;
+  lCancelRate: number | null;
+  conversionRate: number | null;
+  avgDamagePerOpening: number | null;
   replayPath: string;
 }
 
-function fmtDelta(d: number, invert = false): { label: string; tone: "good" | "bad" | "neutral" } {
-  if (Math.abs(d) < 0.005) return { label: "—", tone: "neutral" };
-  const improving = invert ? d < 0 : d > 0;
-  const mag = (Math.abs(d) * 100).toFixed(1);
-  return { label: `${improving ? "↑" : "↓"} ${mag}pp`, tone: improving ? "good" : "bad" };
-}
+/** Rows in the Recent games table. The Library has the rest. */
+const RECENT_GAME_ROWS = 5;
 
-function fmtDmgDelta(d: number): { label: string; tone: "good" | "bad" | "neutral" } {
-  if (Math.abs(d) < 0.05) return { label: "—", tone: "neutral" };
-  const improving = d > 0;
-  return { label: `${improving ? "↑" : "↓"} ${Math.abs(d).toFixed(1)}`, tone: improving ? "good" : "bad" };
-}
+const fmtRate = (v: number) => `${(v * 100).toFixed(1)}%`;
+const fmtNumber = (v: number) => v.toFixed(1);
 
 export function Dashboard({ refreshKey }: { refreshKey: number }) {
   const navigate = useNavigate();
-  const { data: games = [], isLoading, refetch } = useRecentGames(20);
+  // Two windows' worth: the newest 20 games and the 20 before them.
+  const { data: games = [], isLoading, refetch } = useRecentGames(DASHBOARD_FORM_WINDOW * 2);
   const { data: record, refetch: refetchRecord } = useOverallRecord();
-  const { data: highlights, refetch: refetchHighlights } = useDashboardHighlights();
   const [importing, setImporting] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const analysisRef = useRef<HTMLDivElement | null>(null);
+  const career = useCareerAnalysis(refreshKey);
 
   useEffect(() => {
     refetch();
     refetchRecord();
-    refetchHighlights();
-  }, [refreshKey, refetch, refetchRecord, refetchHighlights]);
+  }, [refreshKey, refetch, refetchRecord]);
 
   const handleImport = useCallback(async () => {
     const config = await window.clippi.loadConfig();
@@ -69,58 +66,69 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
       await window.clippi.importFolder(folder, tag);
       refetch();
       refetchRecord();
-      refetchHighlights();
     } finally {
       setImporting(false);
     }
-  }, [navigate, refetch, refetchRecord, refetchHighlights]);
+  }, [navigate, refetch, refetchRecord]);
 
-  const recent = useMemo(() => (games as unknown as RecentGame[]).slice(0, 20), [games]);
-  const last10 = recent.slice(0, 10);
-  const avgNeutral = useMemo(
-    () => (recent.length ? recent.reduce((s, g) => s + g.neutralWinRate, 0) / recent.length : 0),
-    [recent],
-  );
-  const avgLCancel = useMemo(
-    () => (recent.length ? recent.reduce((s, g) => s + g.lCancelRate, 0) / recent.length : 0),
-    [recent],
-  );
-  const avgDmg = useMemo(
-    () => (recent.length ? recent.reduce((s, g) => s + g.avgDamagePerOpening, 0) / recent.length : 0),
-    [recent],
-  );
+  const allRecent = games as unknown as RecentGame[];
+  const form = useMemo(() => {
+    const newest = allRecent.slice(0, DASHBOARD_FORM_WINDOW);
+    return {
+      // Oldest to newest, left to right.
+      strip: [...newest].reverse(),
+      wins: newest.filter((g) => g.result === "win").length,
+      losses: newest.filter((g) => g.result === "loss").length,
+      hasEarlierWindow: allRecent.length >= DASHBOARD_FORM_WINDOW * 2,
+      neutral: compareWindows(allRecent.map((g) => g.neutralWinRate)),
+      lCancel: compareWindows(allRecent.map((g) => g.lCancelRate)),
+      conversion: compareWindows(allRecent.map((g) => g.conversionRate)),
+      damage: compareWindows(allRecent.map((g) => g.avgDamagePerOpening)),
+    };
+  }, [allRecent]);
 
-  const wins = record?.wins ?? 0;
-  const losses = record?.losses ?? 0;
-  const totalGames = record?.totalGames ?? recent.length;
-  const decisiveGames = wins + losses;
-  const overallWR = decisiveGames > 0 ? (wins / decisiveGames) * 100 : 0;
+  const openAnalysis = useCallback(() => {
+    setAnalysisOpen(true);
+    requestAnimationFrame(() => analysisRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }, []);
 
-  const trends = highlights?.trends;
-  const neutralD = trends ? fmtDelta(trends.neutralWinRate) : { label: "—", tone: "neutral" as const };
-  const lcancelD = trends ? fmtDelta(trends.lCancelRate) : { label: "—", tone: "neutral" as const };
-  const dmgD = trends ? fmtDmgDelta(trends.avgDamagePerOpening) : { label: "—", tone: "neutral" as const };
+  // The panel the lead card opens shows the rest of the analysis: whatever the card
+  // itself shows is left out. While a new analysis is being written the whole stream is shown.
+  const careerTiles = career.result && !career.result.insufficient ? (career.result.progress?.improved.length ?? 0) : 0;
+  const analysisText = useMemo(
+    () =>
+      career.streaming
+        ? career.text
+        : withoutSections(career.text, leadSectionsShown(extractCareerLead(career.text), careerTiles)),
+    [career.streaming, career.text, careerTiles],
+  );
 
   if (isLoading) {
     // The layout is known before the data is, so hold its shape instead of a spinner.
     return (
-      <div aria-busy="true">
-        <div className="page-header dash-header">
-          <div>
+      <div className="dash" aria-busy="true">
+        <div className="dash-header">
+          <div className="page-header">
             <h1>Dashboard</h1>
             <p>Loading your games</p>
           </div>
         </div>
-        <div className="kpi-grid">
-          <KPI label="Win Rate" value={null} loading />
-          <KPI label="Neutral WR" value={null} loading />
-          <KPI label="L-Cancel" value={null} loading />
-          <KPI label="Dmg / Opening" value={null} loading />
+        <div className="dash-row">
+          <div className="card dash-skeleton-card dash-row-main" aria-hidden="true">
+            <span className="anim-shimmer skeleton-line" style={{ width: 120 }} />
+            <span className="anim-shimmer skeleton-line" style={{ width: "62%" }} />
+            <span className="anim-shimmer skeleton-line" style={{ width: "48%" }} />
+          </div>
+          <div className="card dash-skeleton-card dash-row-side" aria-hidden="true">
+            <span className="anim-shimmer skeleton-line" style={{ width: 120 }} />
+            <span className="anim-shimmer skeleton-line" style={{ width: "62%" }} />
+          </div>
         </div>
-        <div className="card dash-skeleton-card" aria-hidden="true">
-          <span className="anim-shimmer skeleton-line" style={{ width: 120 }} />
-          <span className="anim-shimmer skeleton-line" style={{ width: "62%" }} />
-          <span className="anim-shimmer skeleton-line" style={{ width: "48%" }} />
+        <div className="kpi-grid">
+          <KPI label="Neutral win rate" value={null} loading />
+          <KPI label="L-cancel rate" value={null} loading />
+          <KPI label="Conversion" value={null} loading />
+          <KPI label="Damage / opening" value={null} loading />
         </div>
       </div>
     );
@@ -138,241 +146,217 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
     );
   }
 
+  const wins = record?.wins ?? 0;
+  const losses = record?.losses ?? 0;
+  const totalGames = record?.totalGames ?? allRecent.length;
+  const decided = wins + losses;
+  const windowGames = form.strip.length;
+  const recentRows = allRecent.slice(0, RECENT_GAME_ROWS);
+
   return (
-    <div>
-      <div className="page-header dash-header">
-        <div>
+    <div className="dash">
+      <div className="dash-header">
+        <div className="page-header">
           <h1>Dashboard</h1>
           <p>
-            {totalGames} games · {wins}W-{losses}L
-            {highlights?.streak
-              ? highlights.streak > 0
-                ? ` · ${highlights.streak}W streak`
-                : ` · ${Math.abs(highlights.streak)}L streak`
+            {totalGames.toLocaleString("en-US")} games · {wins.toLocaleString("en-US")}W–
+            {losses.toLocaleString("en-US")}L
+            {decided > 0
+              ? ` · ${((wins / decided) * 100).toFixed(1)}% of ${decided.toLocaleString("en-US")} decided`
               : ""}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn btn-primary" onClick={handleImport} disabled={importing}>
-            {importing ? "Importing…" : "Import Replays"}
-          </button>
-        </div>
+        <button className="btn" type="button" onClick={handleImport} disabled={importing}>
+          {importing ? "Importing…" : "Import replays"}
+        </button>
       </div>
 
-      <motion.div
-        className="kpi-grid"
-        variants={{
-          hidden: { opacity: 0 },
-          show: {
-            opacity: 1,
-            transition: { staggerChildren: 0.1 },
-          },
-        }}
-        initial="hidden"
-        animate="show"
-      >
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            show: { opacity: 1, y: 0, transition: { type: "spring", bounce: 0.4 } },
-          }}
-        >
-          <KPI label="Win Rate" value={`${overallWR.toFixed(0)}%`} sub={`${wins}W · ${losses}L`} />
-        </motion.div>
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            show: { opacity: 1, y: 0, transition: { type: "spring", bounce: 0.4 } },
-          }}
-        >
-          <KPI
-            label="Neutral WR"
-            value={`${(avgNeutral * 100).toFixed(1)}%`}
-            sub={neutralD.label}
-            subTone={neutralD.tone}
-          />
-        </motion.div>
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            show: { opacity: 1, y: 0, transition: { type: "spring", bounce: 0.4 } },
-          }}
-        >
-          <KPI
-            label="L-Cancel"
-            value={`${(avgLCancel * 100).toFixed(1)}%`}
-            sub={lcancelD.label}
-            subTone={lcancelD.tone}
-          />
-        </motion.div>
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            show: { opacity: 1, y: 0, transition: { type: "spring", bounce: 0.4 } },
-          }}
-        >
-          <KPI label="Dmg / Opening" value={avgDmg.toFixed(1)} sub={dmgD.label} subTone={dmgD.tone} />
-        </motion.div>
-      </motion.div>
+      <div className="dash-row">
+        <CareerLeadCard
+          career={career}
+          analysisOpen={analysisOpen}
+          onOpenAnalysis={openAnalysis}
+          onCloseAnalysis={() => setAnalysisOpen(false)}
+          onPractice={() => navigate("/practice")}
+        />
+        <BestCharacterCard refreshKey={refreshKey} />
+      </div>
 
-      <RecentHighlightReel refreshKey={refreshKey} />
+      {(analysisOpen || career.streaming) && career.text && (
+        <div ref={analysisRef} className="dash-analysis-anchor">
+          <Card className="clippi-card dash-analysis">
+            <div className="dash-card-head">
+              <div className="card-title">
+                {career.streaming ? "MAGI on your whole record" : "The rest of MAGI's read on your whole record"}
+              </div>
+              {!career.streaming && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon-small dash-link-btn"
+                  onClick={() => setAnalysisOpen(false)}
+                >
+                  Close
+                </button>
+              )}
+            </div>
+            <div className="dash-oracle-body">
+              <CoachingCards text={analysisText} isStreaming={career.streaming} />
+            </div>
+          </Card>
+        </div>
+      )}
 
-      <div className="dash-split">
-        <div className="dash-split-main">
-          <Card title="Recent Form" specular>
-            <div className="dash-dot-strip">
-              {last10.map((g, i) => (
-                <motion.button
+      <section className="dash-form" aria-labelledby="dash-form-heading">
+        <div className="dash-form-head">
+          <div className="dash-form-title">
+            <h3 id="dash-form-heading">
+              Last {windowGames} {windowGames === 1 ? "game" : "games"}
+            </h3>
+            <span className="result-strip" role="group" aria-label="Results, oldest to newest">
+              {form.strip.map((g, i) => (
+                <button
                   key={g.id}
                   type="button"
                   className="result-dot-button"
                   onClick={() => navigate(`/game/${g.id}`)}
                   aria-label={`Open ${g.result} vs ${g.opponentTag}`}
                   title={`${g.result} vs ${g.opponentTag}`}
-                  whileHover={{ scale: 1.2 }}
-                  whileTap={{ scale: 0.9 }}
                 >
-                  {/* Newest game first in this strip. */}
-                  <ResultDot result={g.result === "win" ? "win" : "loss"} latest={i === 0} aria-hidden />
-                </motion.button>
+                  <ResultDot
+                    result={g.result === "win" ? "win" : g.result === "loss" ? "loss" : "draw"}
+                    latest={i === form.strip.length - 1}
+                    aria-hidden
+                  />
+                </button>
               ))}
-              <span style={{ marginLeft: 12, fontSize: 12, color: "var(--text-muted)" }}>
-                Last 10 ·{" "}
-                <strong style={{ color: "var(--text)" }}>
-                  {last10.filter((g) => g.result === "win").length}W-
-                  {last10.filter((g) => g.result === "loss").length}L
-                </strong>
-              </span>
-            </div>
-            <div className="dash-spark-grid">
-              <div className="dash-spark-cell">
-                <div className="dash-spark-head">
-                  <span className="dash-spark-label">Neutral WR</span>
-                  <span className="dash-spark-value mono">{(avgNeutral * 100).toFixed(1)}%</span>
-                </div>
-                <Sparkline
-                  values={recent.map((g) => g.neutralWinRate).reverse()}
-                  color="var(--accent)"
-                  kind="chart"
-                  height={90}
-                  fill
-                />
-              </div>
-              <div className="dash-spark-cell">
-                <div className="dash-spark-head">
-                  <span className="dash-spark-label">L-Cancel</span>
-                  <span className="dash-spark-value mono">{(avgLCancel * 100).toFixed(1)}%</span>
-                </div>
-                <Sparkline
-                  values={recent.map((g) => g.lCancelRate).reverse()}
-                  color="var(--win)"
-                  kind="chart"
-                  height={90}
-                  fill
-                />
-              </div>
-              <div className="dash-spark-cell">
-                <div className="dash-spark-head">
-                  <span className="dash-spark-label">Conversion</span>
-                  <span className="dash-spark-value mono">
-                    {((recent.reduce((s, g) => s + g.conversionRate, 0) / Math.max(recent.length, 1)) * 100).toFixed(1)}
-                    %
-                  </span>
-                </div>
-                <Sparkline
-                  values={recent.map((g) => g.conversionRate).reverse()}
-                  color="var(--caution)"
-                  kind="chart"
-                  height={90}
-                  fill
-                />
-              </div>
-            </div>
-          </Card>
-          <BestCharacterCard refreshKey={refreshKey} />
-        </div>
-
-        <CareerInsightCard refreshKey={refreshKey} />
-      </div>
-
-      <Card>
-        <div className="dash-section-head">
-          <div className="card-title" style={{ marginBottom: 0 }}>
-            Recent Games
+            </span>
+            <span className="dash-form-record mono">
+              {form.wins}–{form.losses}
+            </span>
           </div>
-          <button className="btn btn-ghost" onClick={() => navigate("/library")}>
-            View all →
-          </button>
+          <div className="dash-form-aside">
+            <span className="dash-meta">
+              {form.hasEarlierWindow
+                ? `Change is against the ${DASHBOARD_FORM_WINDOW} games before`
+                : `Change appears once you have ${DASHBOARD_FORM_WINDOW * 2} games`}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon-small dash-link-btn"
+              onClick={() => navigate("/trends")}
+            >
+              Trends →
+            </button>
+          </div>
         </div>
-        <DataTable>
-          <thead>
-            <tr>
-              <th></th>
-              <th>Matchup</th>
-              <th>Opponent</th>
-              <th>Stage</th>
-              <th>Stocks</th>
-              <th>Neutral</th>
-              <th>L-Cancel</th>
-              <th>Dmg/Op</th>
-              <th></th>
-            </tr>
-          </thead>
-          <motion.tbody
-            initial="hidden"
-            animate="show"
-            variants={{
-              hidden: { opacity: 0 },
-              show: {
-                opacity: 1,
-                transition: { staggerChildren: 0.05 },
-              },
-            }}
-          >
-            {recent.slice(0, 10).map((g) => (
-              <motion.tr
-                key={g.id}
-                variants={{
-                  hidden: { opacity: 0, x: -10 },
-                  show: { opacity: 1, x: 0, transition: { type: "spring", bounce: 0.2 } },
-                }}
-                onClick={() => navigate(`/game/${g.id}`)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate(`/game/${g.id}`);
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Open ${g.playerCharacter} versus ${g.opponentCharacter} game`}
-                style={{ cursor: "pointer", originX: 0 }}
-              >
-                <td>
-                  <ResultDot result={g.result === "win" ? "win" : "loss"} />
-                </td>
-                <td style={{ fontWeight: 600 }}>
-                  {g.playerCharacter} <span style={{ color: "var(--text-muted)" }}>vs</span> {g.opponentCharacter}
-                </td>
-                <td style={{ color: "var(--text-secondary)" }}>{g.opponentTag}</td>
-                <td style={{ color: "var(--text-secondary)" }}>{g.stage}</td>
-                <td className="mono">
-                  {g.playerFinalStocks}-{g.opponentFinalStocks}
-                </td>
-                <td className="mono">{(g.neutralWinRate * 100).toFixed(1)}%</td>
-                <td className="mono">{(g.lCancelRate * 100).toFixed(0)}%</td>
-                <td className="mono">{g.avgDamagePerOpening.toFixed(1)}</td>
-                <td style={{ color: "var(--text-muted)" }}>›</td>
-              </motion.tr>
-            ))}
-          </motion.tbody>
-        </DataTable>
-      </Card>
+
+        <div className="kpi-grid dash-form-kpis">
+          <FormKpi label="Neutral win rate" comparison={form.neutral} unit="rate" games={windowGames} />
+          <FormKpi label="L-cancel rate" comparison={form.lCancel} unit="rate" games={windowGames} />
+          <FormKpi label="Conversion" comparison={form.conversion} unit="rate" games={windowGames} />
+          <FormKpi label="Damage / opening" comparison={form.damage} unit="number" games={windowGames} />
+        </div>
+      </section>
+
+      <div className="dash-row">
+        <Card className="dash-row-main dash-games">
+          <div className="dash-card-head">
+            <div className="card-title">Recent games</div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon-small dash-link-btn"
+              onClick={() => navigate("/library")}
+            >
+              Library →
+            </button>
+          </div>
+          <DataTable colWidths={["40px", undefined, undefined, undefined, "76px"]} className="dash-games-table">
+            <thead>
+              <tr>
+                <th>
+                  <span className="sr-only">Result</span>
+                </th>
+                <th>Matchup</th>
+                <th>Opponent</th>
+                <th>Stage</th>
+                <th>Stocks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentRows.map((g) => (
+                <tr
+                  key={g.id}
+                  onClick={() => navigate(`/game/${g.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      navigate(`/game/${g.id}`);
+                    }
+                  }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Open ${g.result}: ${g.playerCharacter} versus ${g.opponentCharacter}, ${g.opponentTag}`}
+                  className="dash-games-row"
+                >
+                  <td>
+                    <ResultDot result={g.result === "win" ? "win" : g.result === "loss" ? "loss" : "draw"} />
+                  </td>
+                  <td className="dash-games-matchup">
+                    {g.playerCharacter} <span>vs</span> {g.opponentCharacter}
+                  </td>
+                  <td className="dash-games-quiet">{g.opponentTag}</td>
+                  <td className="dash-games-quiet">{g.stage}</td>
+                  <td className="mono">
+                    {g.playerFinalStocks}-{g.opponentFinalStocks}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </Card>
+
+        <RecentHighlightList refreshKey={refreshKey} />
+      </div>
     </div>
   );
 }
 
-function CareerInsightCard({ refreshKey }: { refreshKey: number }) {
+function FormKpi({
+  label,
+  comparison,
+  unit,
+  games,
+}: {
+  label: string;
+  comparison: WindowComparison;
+  unit: "rate" | "number";
+  games: number;
+}) {
+  const fmt = unit === "rate" ? fmtRate : fmtNumber;
+  const change = describeChange(comparison, unit);
+  const { series } = comparison;
+  const sparkLabel =
+    series.length > 1
+      ? `${label}, last ${games} games oldest to newest, ${fmt(series[0]!)} to ${fmt(series[series.length - 1]!)}`
+      : "";
+  return (
+    <KPI
+      label={label}
+      value={comparison.current != null ? fmt(comparison.current) : "—"}
+      sub={change.label}
+      subTone={change.tone}
+      spark={
+        series.length > 1 ? (
+          <span className="kpi-spark" role="img" aria-label={sparkLabel}>
+            <Sparkline values={series} kind="spark" />
+          </span>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function useCareerAnalysis(refreshKey: number): CareerAnalysisState {
   const [result, setResult] = useState<CareerAnalysisResult | null>(null);
   const [streamText, setStreamText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -407,50 +391,7 @@ function CareerInsightCard({ refreshKey }: { refreshKey: number }) {
     run(false);
   }, [run, refreshKey]);
 
-  const insufficient = result && result.insufficient ? result : null;
-  const ready = result && !result.insufficient ? result : null;
-  const newGames = ready ? ready.gamesNow - ready.gamesAnalyzed : 0;
-  const text = loading && streamText ? streamText : (ready?.text ?? "");
-
-  return (
-    <Card title="MAGI on your whole record" className="clippi-card dash-career-card">
-      {insufficient && (
-        <p className="dash-career-meta">
-          Import at least {insufficient.minGames} games to get an analysis of your full record (
-          {insufficient.gamesPlayed} so far).
-        </p>
-      )}
-      {ready && (
-        <div className="dash-career-meta">
-          <span>
-            Based on all {ready.gamesAnalyzed} recorded games · generated {ready.createdAt.slice(0, 10)}
-          </span>
-          {newGames > 0 && !loading && (
-            <button className="btn" onClick={() => run(true)}>
-              Refresh with {newGames} new {newGames === 1 ? "game" : "games"}
-            </button>
-          )}
-        </div>
-      )}
-      {loading && !streamText && (
-        <div className="analyze-loading">
-          <div className="spinner" />
-          <span>Reading every game you have recorded…</span>
-        </div>
-      )}
-      {error && (
-        <div className="dash-career-error">
-          <p style={{ color: "var(--loss)" }}>{error}</p>
-          <button className="btn" onClick={() => run(false)}>
-            Try again
-          </button>
-        </div>
-      )}
-      {text && (
-        <div className="dash-oracle-body">
-          <CoachingCards text={text} isStreaming={loading && !!streamText} />
-        </div>
-      )}
-    </Card>
-  );
+  const streaming = loading && !!streamText;
+  const stored = result && !result.insufficient ? result.text : "";
+  return { result, text: streaming ? streamText : stored, loading, streaming, error, run };
 }

@@ -148,16 +148,22 @@ describe("career (all recorded games) scope", () => {
 
   it("SYSTEM_PROMPT_CAREER asks for what only the whole record shows, under the career headings, with the evidence rules", () => {
     expect(SYSTEM_PROMPT_CAREER).toContain("ENTIRE recorded history");
+    // Strengths and progress lead; what to fix comes after them. "Keep Doing" is covered by the first section.
+    let from = -1;
     for (const heading of [
+      "## What Wins You Games",
+      "## How Far You've Come",
       "## The Read",
       "## Only the Full Record Shows",
       "## Fix This First",
       "## Also Worth Fixing",
-      "## Keep Doing",
       "## Practice Plan",
     ]) {
-      expect(SYSTEM_PROMPT_CAREER).toContain(heading);
+      const at = SYSTEM_PROMPT_CAREER.indexOf(heading);
+      expect(at, heading).toBeGreaterThan(from);
+      from = at;
     }
+    expect(SYSTEM_PROMPT_CAREER).not.toContain("## Keep Doing");
     expect(SYSTEM_PROMPT_CAREER).toContain("Never present one as a cause.");
     expect(SYSTEM_PROMPT_CAREER).toContain("FAIR→FAIR→DAIR finishing sequence whose final DAIR takes the stock");
     expect(SYSTEM_PROMPT_CAREER).not.toMatch(/matrix-esque|superhuman/i);
@@ -178,6 +184,42 @@ describe("career (all recorded games) scope", () => {
     expect(prompt).toContain("Short games (≤ 300s), 106 games:");
     expect(prompt).toContain("Pearson r across 212 games");
     expect(prompt).toContain("  Edgeguard Success × Win/Loss: r = 0.41");
+  });
+
+  it("assembleCareerPrompt prints the totals behind each early and recent figure when it has them", () => {
+    const data = sample();
+    data.drift = {
+      windowGames: 20,
+      rows: [
+        {
+          label: "neutral win rate",
+          early: 0.441,
+          recent: 0.5229,
+          unit: "pct",
+          earlyCounts: [512, 1161],
+          recentCounts: [640, 1224],
+          countLabels: ["neutral exchanges won", "neutral exchanges"],
+        },
+        {
+          label: "openings per kill",
+          early: 7.5455,
+          recent: 5.875,
+          unit: "num",
+          earlyCounts: [498, 66],
+          recentCounts: [611, 104],
+          countLabels: ["openings", "kills"],
+        },
+      ],
+    };
+    const prompt = assembleCareerPrompt(data);
+    expect(prompt).toContain("totals over the oldest 20 games vs the newest 20");
+    expect(prompt).not.toContain("per-game averages over the oldest");
+    expect(prompt).toContain(
+      "  neutral win rate: early 44.1% (512 of 1,161 neutral exchanges) → recent 52.3% (640 of 1,224 neutral exchanges)",
+    );
+    expect(prompt).toContain(
+      "  openings per kill: early 7.5 (498 openings, 66 kills) → recent 5.9 (611 openings, 104 kills)",
+    );
   });
 
   it("NEGATIVE: says correlations are omitted instead of inventing them, and skips absent blocks", () => {
@@ -229,7 +271,7 @@ describe("formatPatternBreakdown", () => {
       whiffCapture: { opportunities: 10, punished: 3, unpunishedByMove: [] },
     };
     expect(formatPatternBreakdown([row])).toEqual([
-      "  vs Fox (40 games): ledge/knockdown/OOS options punished 30% of 40; deaths with no DI input 40% of 25; their punishable whiffs you punished 3/10 (low n)",
+      "  vs Fox (40 games): ledge, knockdown and out-of-shield options that got punished 30% of 40; lost stocks with no DI input 40% of 25; their missed attacks in range that you punished 3/10 (low n)",
     ]);
   });
 

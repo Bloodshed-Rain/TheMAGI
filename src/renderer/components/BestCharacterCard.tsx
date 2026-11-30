@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { MotionStyle } from "framer-motion";
+import { Info } from "lucide-react";
 import { Card } from "./ui/Card";
 import { useCharacterList } from "../hooks/queries";
 import { CharacterCardImage } from "./CharacterArt";
@@ -26,28 +27,25 @@ function measureValue(m: StandoutMeasure, value: number): string {
   return m.unit === "rate" ? `${(value * 100).toFixed(1)}%` : value.toFixed(1);
 }
 
-/** The counts behind one side of a measure: "743 of 10,031" for a rate, "over 12,345 openings" for damage. */
-function measureSample(m: StandoutMeasure, num: number, den: number): string {
-  return m.unit === "rate" ? `${count(num)} of ${count(den)}` : `over ${count(den)} openings`;
+/** The counts behind this character's side of a measure: "743 of 10,031" for a rate, "over 12,345 openings" for damage. */
+function measureSample(m: StandoutMeasure): string {
+  return m.unit === "rate" ? `${count(m.num)} of ${count(m.den)}` : `over ${count(m.den)} openings`;
 }
 
-function StandoutTile({ kind, measure }: { kind: "good" | "work"; measure: StandoutMeasure }) {
-  const gap = Math.abs(measure.relativeGap * 100).toFixed(0);
+function StandoutRow({ kind, measure }: { kind: "good" | "work"; measure: StandoutMeasure }) {
   return (
-    <div className={`dash-best-tile dash-best-tile--${kind}`}>
-      <div className="dash-best-tile-eyebrow">{kind === "good" ? "Does well" : "Work on"}</div>
-      <div className="dash-best-tile-label">{measure.label}</div>
-      <div className="dash-best-tile-value mono">
-        {measureValue(measure, measure.value)}
-        <span>
-          {" "}
-          vs {measureValue(measure, measure.otherValue)} · {gap}% {kind === "good" ? "higher" : "lower"}
+    <div className="dash-best-row">
+      <div className="dash-best-row-copy">
+        <span className={`dash-best-row-eyebrow dash-best-row-eyebrow--${kind}`}>
+          <span aria-hidden="true">{kind === "good" ? "▲ " : "▼ "}</span>
+          {kind === "good" ? "Does well" : "Work on"}
+        </span>
+        <span className="dash-best-row-label">{measure.label}</span>
+        <span className="dash-best-row-detail mono">
+          {measureSample(measure)} · other characters {measureValue(measure, measure.otherValue)}
         </span>
       </div>
-      <div className="dash-best-tile-detail">
-        {measureSample(measure, measure.num, measure.den)} · other characters{" "}
-        {measureSample(measure, measure.otherNum, measure.otherDen)}
-      </div>
+      <span className="dash-best-row-value mono">{measureValue(measure, measure.value)}</span>
     </div>
   );
 }
@@ -60,6 +58,8 @@ function StandoutTile({ kind, measure }: { kind: "good" | "work"; measure: Stand
 export function BestCharacterCard({ refreshKey }: { refreshKey: number }) {
   const navigate = useNavigate();
   const { data, isLoading, refetch } = useCharacterList();
+  const [noteOpen, setNoteOpen] = useState(false);
+  const noteId = useId();
 
   useEffect(() => {
     refetch();
@@ -91,7 +91,7 @@ export function BestCharacterCard({ refreshKey }: { refreshKey: number }) {
   if (!best) {
     const closest = closestToQualifying(rows);
     return (
-      <Card title="Best Character" className="dash-best">
+      <Card title="Best character" className="dash-best">
         <p className="dash-best-sentence">
           No character has {BEST_CHARACTER_MIN_DECIDED_GAMES} decided games yet, so there is no best character to name.
           {closest
@@ -109,63 +109,68 @@ export function BestCharacterCard({ refreshKey }: { refreshKey: number }) {
   const weakest = comparison?.result.weakest ?? null;
   const sentence = comparison ? describeStandouts(comparison.result) : "";
   const compared = (comparison?.result.measures.length ?? 0) > 0;
+  const comparedNote = compared
+    ? `Strengths and weaknesses compare your ${character} totals with your ${count(comparison?.otherGames ?? 0)} games on other characters.`
+    : `There are not enough games on other characters yet to show what ${character} does better or worse than the rest.`;
 
   return (
-    <Card
-      className="dash-best"
-      style={{ "--char-color": meta.color, "--char-glow": meta.glowColor } as MotionStyle}
-      specular
-    >
-      <div className="dash-section-head">
-        <div className="card-title" style={{ marginBottom: 0 }}>
-          Best Character
+    <Card className="dash-best" style={{ "--char-color": meta.color, "--char-glow": meta.glowColor } as MotionStyle}>
+      <div className="dash-card-head">
+        <div className="card-title">Best character</div>
+        <div className="dash-card-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon-small"
+            aria-label="How best character is chosen"
+            aria-expanded={noteOpen}
+            aria-controls={noteId}
+            onClick={() => setNoteOpen((open) => !open)}
+          >
+            <Info size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon-small dash-link-btn"
+            onClick={() => navigate("/characters", { state: { character } })}
+          >
+            Open {character} →
+          </button>
         </div>
-        <button className="btn btn-ghost" onClick={() => navigate("/characters", { state: { character } })}>
-          Open {character} →
-        </button>
       </div>
 
-      <div className={`dash-best-stage${strongest || weakest ? " has-tiles" : ""}`}>
-        <div className="dash-best-flank dash-best-flank--left">
-          {strongest && <StandoutTile kind="good" measure={strongest} />}
-        </div>
-        <div className="dash-best-figure" aria-hidden="true">
-          {hasArt ? (
-            <div className="character-hero-art-xl dash-best-art">
-              <CharacterCardImage character={character} variant="portrait" color={meta.color} idle />
-            </div>
-          ) : (
-            <div className="dash-best-emoji">{meta.emoji}</div>
-          )}
-        </div>
-        <div className="dash-best-flank dash-best-flank--right">
-          {weakest && <StandoutTile kind="work" measure={weakest} />}
-        </div>
+      <p id={noteId} className="dash-best-note" hidden={!noteOpen}>
+        Best means the highest win rate after discounting small samples, among characters with{" "}
+        {BEST_CHARACTER_MIN_DECIDED_GAMES}+ decided games (
+        {ranked.length === 1 ? `only ${character} qualifies` : `${ranked.length} qualify`}). {comparedNote}
+      </p>
+
+      <div className="dash-best-figure" aria-hidden="true">
+        {hasArt ? (
+          <div className="character-hero-art-xl dash-best-art">
+            <CharacterCardImage character={character} variant="portrait" color={meta.color} idle />
+          </div>
+        ) : (
+          <div className="dash-best-emoji">{meta.emoji}</div>
+        )}
       </div>
 
       <div className="dash-best-copy">
-        <h3 className="dash-best-name">{character}</h3>
+        <h2 className="dash-best-name">{character}</h2>
         <div className="dash-best-record mono">
-          <span className="character-hero-wins">{count(best.wins)}W</span>
-          <span aria-hidden="true">–</span>
-          <span className="character-hero-losses">{count(best.losses)}L</span>
-          <span className="character-hero-record-divider" aria-hidden="true">
-            •
-          </span>
-          <span>{(best.winRate * 100).toFixed(1)}% win rate</span>
+          <span className="dash-best-wins">{count(best.wins)}W</span>–
+          <span className="dash-best-losses">{count(best.losses)}L</span> · {(best.winRate * 100).toFixed(1)}% of{" "}
+          {count(best.decidedGames)}
         </div>
-        <p className="dash-best-sentence">
-          <strong>{character} is your best character.</strong> {sentence}
-        </p>
-        <p className="dash-best-note">
-          Best means the highest win rate after discounting small samples, among characters with{" "}
-          {BEST_CHARACTER_MIN_DECIDED_GAMES}+ decided games (
-          {ranked.length === 1 ? `only ${character} qualifies` : `${ranked.length} qualify`}).{" "}
-          {compared
-            ? `Strengths and weaknesses compare your ${character} totals with your ${count(comparison?.otherGames ?? 0)} games on other characters.`
-            : `There are not enough games on other characters yet to show what ${character} does better or worse than the rest.`}
-        </p>
       </div>
+
+      {strongest || weakest ? (
+        <div className="dash-best-rows">
+          {strongest && <StandoutRow kind="good" measure={strongest} />}
+          {weakest && <StandoutRow kind="work" measure={weakest} />}
+        </div>
+      ) : (
+        <p className="dash-best-sentence">{compared ? sentence : comparedNote}</p>
+      )}
     </Card>
   );
 }

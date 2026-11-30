@@ -24,15 +24,19 @@ It's free and open source. You can use the stats and replay tools on their own, 
 - **Practice and Oracle** turn your games into a plan and answer questions about them.
 - **Local first.** Your replays and stats stay on your computer, and AI coaching is optional.
 
-![Melee running inside MAGI with stats and coaching beside the game](screenshots/app-play-fullscreen.png)
+![MAGI Dashboard showing career analysis, recent results, and Peach as the best character](screenshots/readme-dashboard.png)
 
 ## Play Slippi inside MAGI
+
+![Play Mode with the Melee character select screen, controller input display, live stats, and session record](screenshots/readme-play-mode.png)
 
 On Windows, you can play Slippi from inside MAGI itself, with your training and coaching information right beside the game. Keep an eye on your stats, follow your set score, write down a practice goal, and get advice between games—all from the same screen.
 
 Make it your own with **Customize**. Choose what you want on each side of the game, change how much room it takes up, and save the layout you like. You can keep things simple or make room for Cornerman, Oracle, recent results, goals, notes, and a live input display that lights your controller's buttons as you press them.
 
 Use **Fullscreen** for a bigger view. Your information can stay beside the game or tuck away until you move your mouse to the edge.
+
+Streaming? MAGI works with **OBS**. Add your whole Play Mode sidebars, alert popups for your highlights, or single modules like the session record and input display to a scene as browser sources, and let MAGI save OBS's replay buffer when you land a highlight or switch scenes when a game starts and ends. Turn it on under **Settings → OBS**.
 
 You'll need Slippi Dolphin and your own Melee game file to play. MAGI can find some existing Slippi setups for you, and the setup guide walks you through anything it needs.
 
@@ -50,7 +54,7 @@ Some coaching timestamps and character stats let you jump straight to a short cl
 
 Not every stat has a clip. Keep your original replay files where MAGI can find them so it can play those moments back.
 
-![Replay review in MAGI's Game Theater](screenshots/app-game-theater.png)
+![Game Theater reviewing Marth vs. Sheik with a stock timeline, highlights, and coaching](screenshots/readme-game-theater.png)
 
 ## Get to know your game
 
@@ -64,7 +68,9 @@ Your replays can tell you much more than whether you won.
 
 The more games you have, the more there is to look through. Some stats need a few games before they're useful.
 
-![Character overview with stats and links to replay examples](screenshots/app-character-overview.png)
+![Characters roster with wireframe portraits, game counts, and win-loss records](screenshots/readme-characters.png)
+
+![Marth character analysis with recent results, stat trends, and coaching](screenshots/readme-character-stats.png)
 
 ## Take something into your next session
 
@@ -77,8 +83,6 @@ The more games you have, the more there is to look through. Some stats need a fe
 - “I've got 30 minutes. What should I practice?”
 
 Practice plans, Oracle answers, scouting reports, and Cornerman advice use the AI service you choose. Treat the suggestions as something to try, and check the replays when you're unsure.
-
-![A practice plan with drills and progress tracking](screenshots/app-practice.png)
 
 ## Get started
 
@@ -118,23 +122,8 @@ When you ask an online AI service for coaching, MAGI sends it the relevant game 
 
 The [setup guide](docs/USER_GUIDE.md) covers playing, replay review, coaching, and settings. If something isn't working, check [troubleshooting](docs/DEVELOPMENT.md#troubleshooting) or [report a problem](https://github.com/Bloodshed-Rain/TheMAGI/issues).
 
-<details>
-<summary>More screenshots</summary>
-
-![Search and filter your games in the Library](screenshots/app-library.png)
-
-![Follow your stats over time in Trends](screenshots/app-trends.png)
-
-![Look back over your sessions](screenshots/app-sessions.png)
-
-![Explore move and technique stats](screenshots/app-character-moves.png)
-
-![Ask Oracle about your games](screenshots/app-oracle.png)
-
-</details>
-
 Want to help build MAGI? Start with the [developer guide](docs/DEVELOPMENT.md) and [contribution guide](CONTRIBUTING.md). To report a security problem, see the [security policy](SECURITY.md).
 
-**Version 1.16.0** · [What's changed](CHANGELOG.md) · [MIT License](LICENSE)
+**Version 1.18.0** · [What's changed](CHANGELOG.md) · [MIT License](LICENSE)
 
 MAGI stands for *Melee Analysis through Generative Intelligence*.

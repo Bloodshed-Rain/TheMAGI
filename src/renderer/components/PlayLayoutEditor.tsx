@@ -19,7 +19,7 @@ import {
   type PlayPreset,
   type PlaySide,
 } from "../../playMode";
-import { MIN_GAME_ONLY_PANEL_WIDTH, gameOnlyLayout } from "../../playGameOnlyLayout";
+import { gameOnlyLayout } from "../../playGameOnlyLayout";
 import type { PlayPanelGrab } from "../hooks/usePlayPanelDrag";
 import { Pill } from "./ui/Pill";
 
@@ -158,9 +158,11 @@ export function PlayLayoutEditor({ layout, setLayout, ready, saveState, grab }: 
           </select>
         </label>
         <small className="play-customize-status">
-          {fullscreen.gutter >= MIN_GAME_ONLY_PANEL_WIDTH
-            ? `Fullscreen side bars on this display: ${Math.round(fullscreen.gutter)}px each.`
-            : "This display has no room beside the game in fullscreen, so panels appear on edge hover."}{" "}
+          {fullscreen.bars === "both"
+            ? `Fullscreen side bars on this display: ${Math.round(fullscreen.barWidth)}px each.`
+            : fullscreen.bars === "single"
+              ? `This display fits one ${Math.round(fullscreen.barWidth)}px fullscreen side bar, so every module shares it and the game sits against the other edge.`
+              : "This display has no room beside the game in fullscreen, so panels appear on edge hover."}{" "}
           {saveState}
         </small>
       </div>
