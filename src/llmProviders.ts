@@ -4,15 +4,7 @@
  * can import it without pulling in fs/crypto/etc.
  */
 
-export type ProviderId =
-  | "openai"
-  | "azure"
-  | "openrouter"
-  | "anthropic"
-  | "gemini"
-  | "local"
-  | "pollinations"
-  | "chatgpt";
+export type ProviderId = "openai" | "azure" | "openrouter" | "anthropic" | "gemini" | "local" | "chatgpt";
 
 export interface ProviderInfo {
   id: ProviderId;
@@ -22,6 +14,12 @@ export interface ProviderInfo {
   signupUrl: string;
   needsKey: boolean; // false for "local"
 }
+
+export const OPENROUTER_FREE_MODEL = {
+  id: "openrouter/free",
+  label: "OpenRouter Free Models Router",
+  provider: "openrouter",
+} as const;
 
 export const PROVIDERS: ProviderInfo[] = [
   { id: "chatgpt", label: "ChatGPT plan", envVar: "", keyPlaceholder: "", signupUrl: "", needsKey: false },
@@ -71,14 +69,6 @@ export const PROVIDERS: ProviderInfo[] = [
     envVar: "",
     keyPlaceholder: "",
     signupUrl: "",
-    needsKey: false,
-  },
-  {
-    id: "pollinations",
-    label: "Pollinations (Free, No Key Needed)",
-    envVar: "",
-    keyPlaceholder: "",
-    signupUrl: "https://pollinations.ai",
     needsKey: false,
   },
 ];

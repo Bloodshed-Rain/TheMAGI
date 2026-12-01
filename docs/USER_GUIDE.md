@@ -72,11 +72,10 @@ MAGI also supports API-key and local-model workflows:
 | ChatGPT plan       | No API key   | Browser sign-in and plan-usage consent; account eligibility, available models, and limits apply. |
 | OpenAI             | Yes          | Coaching plus optional streamed Cornerman text-to-speech.                                        |
 | Azure OpenAI       | Yes          | Requires an Azure resource endpoint and deployment name; also supports optional Cornerman voice. |
-| OpenRouter         | Yes          | Select from supported hosted models or enter a custom model ID.                                  |
+| OpenRouter         | Yes          | Choose OpenRouter Free Models Router (rate-limited), another listed model, or a custom model ID.                                  |
 | Anthropic          | Yes          | Direct Anthropic model access.                                                                   |
 | Google Gemini      | Yes          | Direct Gemini model access.                                                                      |
 | Ollama / LM Studio | No           | Uses a local OpenAI-compatible endpoint, defaulting to `http://localhost:1234/v1`.               |
-| Pollinations       | No           | Optional no-key hosted provider; availability and usage limits apply.                                          |
 
 Provider-aware model selection and model discovery are available in Settings. Analysis requests are queued, streamed where appropriate, retried on transient failures, and cached locally when possible.
 

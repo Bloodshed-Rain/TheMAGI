@@ -197,7 +197,7 @@ Then rerun `npm run dev`.
 - Native Play Mode hosting and embedded Game Theater playback are Windows-only; macOS and Linux use external Slippi Dolphin playback.
 - Detailed event cards are sample-gated and cannot recover data from replay files that were moved, replaced, or deleted before a historical backfill.
 - Hosted-provider availability, pricing, model IDs, quotas, and output quality are controlled by those providers.
-- Pollinations is an optional no-key hosted provider; availability and usage limits depend on the provider.
+- OpenRouter Free Models Router uses the `openrouter/free` model ID and requires an OpenRouter API key. Free usage is rate-limited.
 - MAGI is a local desktop application, not a hosted replay-storage service.
 
 ## Contributing

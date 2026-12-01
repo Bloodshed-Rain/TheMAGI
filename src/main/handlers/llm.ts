@@ -179,7 +179,6 @@ export function registerLlmHandlers(safeHandle: SafeHandleFn): void {
       anthropic: [],
       gemini: [],
       local: [{ id: "local", label: "Local Model (Ollama / LM Studio)", provider: "local" }],
-      pollinations: [{ id: "pollinations", label: "Pollinations Free AI", provider: "pollinations" }],
     };
     for (let i = 0; i < providers.length; i++) {
       byProvider[providers[i]!] = results[i]!;

@@ -17,7 +17,7 @@ import { withMeleeAccuracy } from "./meleeAccuracy";
 // ── Provider types ───────────────────────────────────────────────────
 
 export type { ProviderId } from "./llmProviders";
-import { PROVIDER_BY_ID, type ProviderId } from "./llmProviders";
+import { OPENROUTER_FREE_MODEL, PROVIDER_BY_ID, type ProviderId } from "./llmProviders";
 import { getChatGPTClient } from "./main/chatgpt";
 
 export interface ModelOption {
@@ -65,11 +65,7 @@ export const MODELS: ModelOption[] = [
     label: "Local Model (Ollama / LM Studio)",
     provider: "local",
   },
-  {
-    id: "pollinations",
-    label: "Pollinations Free AI",
-    provider: "pollinations",
-  },
+  OPENROUTER_FREE_MODEL,
 ];
 
 /** Get the provider for a given model ID */
@@ -80,7 +76,6 @@ export function getModelProvider(modelId: string): ProviderId {
   if (modelId.includes("/")) return "openrouter";
   if (modelId.startsWith("gemini")) return "gemini";
   if (modelId.startsWith("claude")) return "anthropic";
-  if (modelId === "pollinations") return "pollinations";
   if (modelId.startsWith("gpt-") || modelId.startsWith("o1") || modelId.startsWith("o3")) return "openai";
   return "local";
 }
@@ -189,7 +184,7 @@ export interface CallLLMOptions {
 export class NoModelSelectedError extends Error {
   constructor() {
     super(
-      "No AI model selected. Choose a provider and model in Settings (the free Pollinations provider needs no API key).",
+      "No AI model selected. Choose a provider and model in Settings (OpenRouter Free Models Router requires an OpenRouter API key).",
     );
     this.name = "NoModelSelectedError";
   }
@@ -229,9 +224,6 @@ export async function callLLM(opts: CallLLMOptions): Promise<string> {
         break;
       case "azure":
         text = await callOpenAI(opts.systemPrompt, opts.userPrompt, modelId, opts.config, "azure");
-        break;
-      case "pollinations":
-        text = await callPollinations(opts.systemPrompt, opts.userPrompt, modelId, opts.config);
         break;
       case "local":
         text = await callLocal(opts.systemPrompt, opts.userPrompt, modelId, opts.config);
@@ -283,8 +275,6 @@ export async function callLLMStream(opts: CallLLMOptions, onChunk: StreamChunkCa
       return await callOpenAIStream(opts.systemPrompt, opts.userPrompt, modelId, opts.config, onChunk);
     case "azure":
       return await callOpenAIStream(opts.systemPrompt, opts.userPrompt, modelId, opts.config, onChunk, "azure");
-    case "pollinations":
-      return await callPollinationsStream(opts.systemPrompt, opts.userPrompt, modelId, opts.config, onChunk);
     case "local":
       return await callLocalStream(opts.systemPrompt, opts.userPrompt, modelId, opts.config, onChunk);
     default:
@@ -1229,121 +1219,6 @@ async function callLocalStream(
     clearTimeout(timeout);
     const errorBody = await response.text();
     throw new Error(`Local model API error (${response.status}): ${errorBody}`);
-  }
-
-  const accumulated = await readOpenAICompatibleStream(response, onChunk, timeout);
-  if (accumulated) return accumulated;
-  throw new EmptyResponseError("streaming returned no text");
-}
-
-// ── Pollinations (Free, OpenAI-compatible) ───────────────────────────
-
-async function callPollinations(
-  systemPrompt: string,
-  userPrompt: string,
-  modelId: string,
-  _config: LLMConfig,
-): Promise<string> {
-  const url = "https://text.pollinations.ai/openai";
-  const body = JSON.stringify({
-    model: modelId === "pollinations" ? "openai" : modelId,
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
-    ],
-  });
-
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    let response: Response;
-    try {
-      response = await fetchWithTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-      });
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        throw new Error(`Pollinations timed out after ${FETCH_TIMEOUT_MS / 1000}s.`);
-      }
-      throw new Error(`Could not reach Pollinations API.\n${err instanceof Error ? err.message : String(err)}`);
-    }
-
-    if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
-      if (attempt < MAX_RETRIES) {
-        await sleep(RETRY_DELAY_MS * attempt * 2);
-        continue;
-      }
-      throw new Error(`Pollinations rate limit/server error (${response.status}). Please try again later.`);
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(`Pollinations API error (${response.status}): ${errorBody}`);
-    }
-
-    const data = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-
-    const text = data.choices?.[0]?.message?.content;
-    if (text) return text;
-
-    if (attempt < MAX_RETRIES) {
-      console.error(`Pollinations returned empty response, retrying (${attempt}/${MAX_RETRIES})...`);
-      await sleep(RETRY_DELAY_MS * attempt);
-    } else {
-      throw new EmptyResponseError("empty choices");
-    }
-  }
-
-  throw new EmptyResponseError("unknown");
-}
-
-async function callPollinationsStream(
-  systemPrompt: string,
-  userPrompt: string,
-  modelId: string,
-  _config: LLMConfig,
-  onChunk: StreamChunkCallback,
-): Promise<string> {
-  const url = "https://text.pollinations.ai/openai";
-  const body = JSON.stringify({
-    model: modelId === "pollinations" ? "openai" : modelId,
-    stream: true,
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
-    ],
-  });
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      signal: controller.signal,
-    });
-  } catch (err) {
-    clearTimeout(timeout);
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw new Error(`Pollinations timed out after ${FETCH_TIMEOUT_MS / 1000}s.`);
-    }
-    throw new Error(`Could not reach Pollinations API.\n${err instanceof Error ? err.message : String(err)}`);
-  }
-
-  if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
-    clearTimeout(timeout);
-    throw new Error(`Pollinations rate limit/server error (${response.status}). Please try again later.`);
-  }
-
-  if (!response.ok) {
-    clearTimeout(timeout);
-    const errorBody = await response.text();
-    throw new Error(`Pollinations API error (${response.status}): ${errorBody}`);
   }
 
   const accumulated = await readOpenAICompatibleStream(response, onChunk, timeout);

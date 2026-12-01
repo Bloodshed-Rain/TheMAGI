@@ -1,9 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import fs from "fs";
-import path from "path";
 import { callLLM, callLLMStream, isUsableLLMResponse, NoModelSelectedError, LLM_DEFAULTS } from "../src/llm";
-
-const LLM_SOURCE = fs.readFileSync(path.resolve(__dirname, "../src/llm.ts"), "utf-8");
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,6 +41,9 @@ describe("callLLM provider selection", () => {
 
     expect(result).toBe("A real coaching analysis.");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(JSON.parse(request?.body as string)).toMatchObject({ model: "openrouter/free" });
   });
 
   it("rejects with NoModelSelectedError when no model is configured (no silent fallback)", async () => {
@@ -92,11 +91,21 @@ describe("callLLM provider selection", () => {
     expect(chunks).toEqual(["Final coaching note"]);
   });
 
-  it("never reroutes a failed provider to Pollinations", () => {
-    // The old behavior silently sent the user's gameplay data to a free
-    // third-party API on ANY provider error. Guard against reintroduction.
-    expect(LLM_SOURCE).not.toContain("Falling back to free Pollinations");
-    expect(LLM_SOURCE).not.toMatch(/catch[\s\S]{0,200}callPollinations/);
+  it("does not reroute a failed OpenAI request to a free provider", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Bad request", { status: 400 }));
+    await expect(
+      callLLM({
+        systemPrompt: "system",
+        userPrompt: "user",
+        config: {
+          ...LLM_DEFAULTS,
+          modelId: "gpt-4o-mini",
+          activeProvider: "openai",
+          apiKeys: { openai: "test-key", openrouter: "test-key" },
+        },
+      }),
+    ).rejects.toThrow(/400/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("routes an Azure deployment through the configured Azure resource", async () => {

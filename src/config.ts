@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { type ProviderId, PROVIDER_BY_ID } from "./llmProviders";
+import { OPENROUTER_FREE_MODEL, type ProviderId, PROVIDER_BY_ID } from "./llmProviders";
 import type { PlayLayout } from "./playMode";
 import { writeConfigFile } from "./configFile";
 
@@ -141,7 +141,6 @@ const LEGACY_KEY_FIELDS: Array<{ field: string; provider: ProviderId }> = [
 /** Heuristic mirror of getModelProvider in llm.ts — kept here so config.ts
  *  doesn't pull in the LLM module (avoids circular imports). */
 function inferProviderFromModelId(modelId: string): ProviderId {
-  if (modelId === "pollinations") return "pollinations";
   if (modelId.includes("/")) return "openrouter";
   if (modelId.startsWith("gemini")) return "gemini";
   if (modelId.startsWith("claude")) return "anthropic";
@@ -191,12 +190,26 @@ function migrateActiveProvider(config: Config): { config: Config; migrated: bool
   return { config: next, migrated: true };
 }
 
+function migratePollinations(raw: Record<string, unknown>): boolean {
+  if (raw.activeProvider !== "pollinations" && (raw.activeProvider || raw.llmModelId !== "pollinations")) {
+    return false;
+  }
+
+  const models = { ...(raw.modelByProvider as Record<string, unknown> | undefined) };
+  delete models.pollinations;
+  raw.activeProvider = OPENROUTER_FREE_MODEL.provider;
+  raw.llmModelId = OPENROUTER_FREE_MODEL.id;
+  raw.modelByProvider = { ...models, openrouter: OPENROUTER_FREE_MODEL.id };
+  return true;
+}
+
 export function loadConfig(): Config {
   if (!fs.existsSync(CONFIG_PATH)) {
     return { ...DEFAULTS };
   }
   try {
     const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8")) as Record<string, unknown>;
+    const freeRouterMigrated = migratePollinations(raw);
     const { config, migrated: keysMigrated } = migrateLegacyKeys(raw);
     const merged: Config = {
       ...DEFAULTS,
@@ -208,7 +221,7 @@ export function loadConfig(): Config {
     };
     const { config: withProvider, migrated: providerMigrated } = migrateActiveProvider(merged);
 
-    if (keysMigrated || providerMigrated) {
+    if (freeRouterMigrated || keysMigrated || providerMigrated) {
       try {
         writeConfigFile(CONFIG_PATH, withProvider);
       } catch {

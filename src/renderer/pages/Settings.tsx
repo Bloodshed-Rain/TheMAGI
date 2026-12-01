@@ -17,7 +17,7 @@ import { Card } from "../components/ui/Card";
 import { ChatGPTConnection } from "../components/ChatGPTConnection";
 import { ObsSettings, type ObsConfigFields } from "../components/ObsSettings";
 import { LiquidAppearanceControls } from "../components/LiquidAppearanceControls";
-import { PROVIDERS, PROVIDER_BY_ID, type ProviderId } from "../../llmProviders";
+import { OPENROUTER_FREE_MODEL, PROVIDERS, PROVIDER_BY_ID, type ProviderId } from "../../llmProviders";
 import { useGlobalStore, type Density } from "../stores/useGlobalStore";
 import { THEMES, THEME_ORDER, getResolvedTheme, type ColorMode } from "../themes";
 import { applyThemeWithReveal, revealOriginFromClick, type RevealOrigin } from "../themeReveal";
@@ -173,7 +173,6 @@ const FALLBACK_MODELS: Record<ProviderId, FetchedModel[]> = {
     { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "gemini" },
   ],
   local: [{ id: "local", label: "Local Model", provider: "local" }],
-  pollinations: [{ id: "pollinations", label: "Pollinations Free AI", provider: "pollinations" }],
 };
 
 // ── Component ────────────────────────────────────────────────────────
@@ -1194,7 +1193,11 @@ export function Settings({ onImport }: SettingsProps) {
                     const isSet = !!config.apiKeys[p.id];
                     const keyEdit = keyEdits[p.id] ?? "";
                     const fetched = dynamicModels?.[p.id] ?? [];
-                    const models = fetched.length > 0 ? fetched : FALLBACK_MODELS[p.id];
+                    const available = fetched.length > 0 ? fetched : FALLBACK_MODELS[p.id];
+                    const models =
+                      p.id === "openrouter"
+                        ? [OPENROUTER_FREE_MODEL, ...available.filter(({ id }) => id !== OPENROUTER_FREE_MODEL.id)]
+                        : available;
                     const selectedModel = config.modelByProvider[p.id] ?? "";
                     const customMode = p.id === "azure" || (customModelInputs[p.id] ?? false);
                     const ready = !p.needsKey || isSet || !!keyEdit.trim();

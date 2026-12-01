@@ -231,7 +231,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     insertCoachingAnalysis(
       gameIds[0] ?? null,
       null,
-      llmConfig.modelId || "pollinations",
+      llmConfig.modelId ?? "unknown",
       analysis,
       undefined,
       undefined,
@@ -355,7 +355,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     insertCoachingAnalysis(
       gameIdForCache,
       sessionIdForCache,
-      llmConfig.modelId || "pollinations",
+      llmConfig.modelId ?? "unknown",
       analysis,
       scope,
       String(id),
@@ -423,7 +423,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     insertCoachingAnalysis(
       null,
       null,
-      llmConfig.modelId || "pollinations",
+      llmConfig.modelId ?? "unknown",
       analysis,
       "dossier",
       String(opponentKey),
@@ -474,7 +474,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
         callLLM({ systemPrompt: SYSTEM_PROMPT_CHARACTER_BLURB, userPrompt, config: llmConfig }),
       );
 
-      const modelUsed = llmConfig.modelId || "pollinations";
+      const modelUsed = llmConfig.modelId ?? "unknown";
       insertCoachingAnalysis(null, null, modelUsed, text, CHARACTER_READ_CACHE_SCOPE, character);
       return { text, modelUsed, createdAt: new Date().toISOString(), cached: false };
     },
@@ -620,7 +620,7 @@ async function runCareerAnalysis(force: boolean, streamId?: string): Promise<Car
     throw new Error("The AI provider returned a status message instead of an analysis. Please try again.");
   }
 
-  const modelUsed = llmConfig.modelId || "pollinations";
+  const modelUsed = llmConfig.modelId ?? "unknown";
   insertCoachingAnalysis(
     null,
     null,

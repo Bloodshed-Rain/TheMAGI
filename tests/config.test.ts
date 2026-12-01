@@ -1,9 +1,12 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
 import os from "os";
 
-const CONFIG_SOURCE = fs.readFileSync(path.resolve(__dirname, "../src/config.ts"), "utf-8");
+import { loadConfig } from "../src/config";
+import { writeConfigFile } from "../src/configFile";
+
+vi.mock("../src/configFile", () => ({ writeConfigFile: vi.fn() }));
 
 // Use a temp directory for test config to avoid touching real config
 const TEST_DIR = path.join(os.tmpdir(), "magi-test-config-" + Date.now());
@@ -80,7 +83,24 @@ describe("config logic", () => {
     expect(loaded.llmModelId).toBe("deepseek/deepseek-chat");
   });
 
-  it("preserves Pollinations as its own provider during legacy migration", () => {
-    expect(CONFIG_SOURCE).toContain('if (modelId === "pollinations") return "pollinations";');
+  it.each([
+    { llmModelId: "pollinations" },
+    { activeProvider: "pollinations", modelByProvider: { pollinations: "pollinations", openai: "gpt-4o-mini" } },
+  ])("migrates a saved Pollinations selection to the OpenRouter free router", (saved) => {
+    const exists = vi.spyOn(fs, "existsSync").mockReturnValue(true);
+    const read = vi.spyOn(fs, "readFileSync").mockReturnValue(JSON.stringify(saved));
+    try {
+      const config = loadConfig();
+      expect(config.activeProvider).toBe("openrouter");
+      expect(config.llmModelId).toBe("openrouter/free");
+      expect(config.modelByProvider.openrouter).toBe("openrouter/free");
+      expect(config.modelByProvider.openai).toBe(saved.modelByProvider?.openai);
+      expect(config.modelByProvider).not.toHaveProperty("pollinations");
+      expect(writeConfigFile).toHaveBeenLastCalledWith(expect.any(String), config);
+    } finally {
+      vi.mocked(writeConfigFile).mockClear();
+      read.mockRestore();
+      exists.mockRestore();
+    }
   });
 });

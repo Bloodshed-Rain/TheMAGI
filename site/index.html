@@ -14,11 +14,11 @@
     <meta property="og:url" content="https://themagi.gg/" />
     <meta property="og:title" content="MAGI — Your Melee game. Your corner." />
     <meta property="og:description" content="A free, open-source workspace for Slippi replays, live stats, and optional AI coaching. Play Mode brings it beside your game on Windows." />
-    <meta property="og:image" content="https://themagi.gg/screenshots/app-character-overview.png" />
+    <meta property="og:image" content="https://themagi.gg/screenshots/app-dashboard.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="MAGI — Your Melee game. Your corner." />
     <meta name="twitter:description" content="Slippi replay analysis, character clips, and Windows Play Mode. Free and open source." />
-    <meta name="twitter:image" content="https://themagi.gg/screenshots/app-character-overview.png" />
+    <meta name="twitter:image" content="https://themagi.gg/screenshots/app-dashboard.png" />
     <link rel="icon" href="favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon_io/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon_io/favicon-16x16.png" />
@@ -1493,6 +1493,7 @@
       </a>
       <div class="nav-links">
         <a class="hide-sm" href="#play-mode">Play Mode</a>
+        <a class="hide-sm" href="#obs">OBS</a>
         <a class="hide-sm" href="#training-hub">Review</a>
         <a class="hide-sm" href="#deep-analysis">Analysis</a>
         <a class="hide-sm" href="#stats-tracking">Stats</a>
@@ -1579,13 +1580,33 @@
               <p>Launch your Slippi Netplay Dolphin from MAGI and keep the game in the middle. Customize lists every module with what it shows and whether it needs a live session: live statistics, opponent and set tracking, Cornerman, Oracle, recent form, practice focus, notes, and the input display. Add one to either sidebar or drag it there.</p>
               <p>Drag a module by its title to reorder it or move it across, drag a sidebar's inner edge to resize it, and fold any module down to its title. Save the arrangement as a named scene beside the Minimal, Live Coaching, and Practice presets.</p>
               <p>The input display draws your controller as a GameCube wireframe and lights each control while it is held, from the inputs the running game read on that frame. It shows your controller only, during a game.</p>
-              <p>Go Fullscreen with panels visible in the side space, or choose auto-hide and reveal them at the edge. Your game keeps its 4:3 aspect ratio.</p>
+              <p>Add Session record to see your wins, losses, and current streak. It updates as your replays import and counts from 6 AM or your last reset, whichever came later.</p>
+              <p>Fullscreen keeps the game at 4:3 and fits your modules beside it. On displays that are too narrow for two sidebars, the modules share one. You can also auto-hide the panels and reveal them at the edge.</p>
               <div class="feature-pills" aria-label="Play Mode highlights"><span>Module tray</span><span>Saved scenes</span><span>Input display</span><span>Fullscreen sidebars</span><span>AI optional</span></div>
             </div>
             <figure class="feature-shot">
-              <img src="screenshots/app-play-fullscreen.png" alt="MAGI fullscreen Play Mode with panels arranged beside the game area" loading="lazy" />
-              <figcaption>Actual Play Mode interface. Slippi Dolphin and your own Melee game image are required.</figcaption>
+              <img src="screenshots/app-play-session.png" alt="Play Mode with Slippi character select between the input display, live stats, and a 2–1 session record" loading="lazy" decoding="async" />
+              <figcaption>Play Mode with the controller display and live stats on the left, and Session record on the right.</figcaption>
             </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="obs" class="feature-section alt">
+        <div class="wrap">
+          <div class="feature-layout">
+            <div class="feature-copy">
+              <div class="page-header">
+                <h2>Put your Play Mode panels on stream.</h2>
+                <p>OBS integration · MAGI 1.18.0</p>
+              </div>
+              <p>Enable browser sources in <strong>Settings → OBS</strong> to add your session record, input display, opponent and set, or live stats. You can also add both Play Mode sidebars and Cornerman alert popups.</p>
+              <p>Connect to OBS 28 or later over WebSocket to create a MAGI scene with Dolphin centered at 4:3. If the canvas has room, the scene adds your panels beside the game.</p>
+            </div>
+            <div class="feature-copy">
+              <h3>Save highlights and switch scenes</h3>
+              <p>With Cornerman running, MAGI can save the OBS replay buffer after a highlight and switch to your chosen scenes when games start or end. Enable the OBS replay buffer to save clips. These controls work without an AI provider.</p>
+            </div>
           </div>
         </div>
       </section>
@@ -1609,10 +1630,10 @@
             </div>
             <figure class="feature-shot">
               <img loading="lazy" decoding="async"
-                src="screenshots/app-clickable-timestamps.png"
-                alt="MAGI replay viewer beside clickable coaching timestamps"
+                src="screenshots/app-game-theater.png"
+                alt="MAGI Game Theater replay review interface"
               />
-              <figcaption>Clickable timestamps jump straight from MAGI analysis into the replay moment.</figcaption>
+              <figcaption>Game Theater is where you review the replay after jumping to a supported timestamp.</figcaption>
             </figure>
           </div>
         </div>
@@ -1627,10 +1648,10 @@
                 <p>Pattern recognition</p>
               </div>
               <p>
-                The Dashboard opens on one finding from your whole record, Fix this first, with what to do instead. Next to it is your best character: the highest win rate once small samples are discounted, among characters with at least 10 decided games. Under that character's wireframe it says what you do better with them than with your other characters and what to work on, with the counts behind both.
+                The Dashboard shows what wins you games and how your latest 20 compare with your first 20 when you have enough history. The Best character panel shows what you do well and what to work on, with the counts behind both. It ranks characters with at least 10 decided games and discounts win rates from small samples.
               </p>
               <p>
-                Track recent form, compare sessions, and review trends across your replay history. Optional AI analysis stays scoped to what you opened it on: one game, one set, one character, or every game you have recorded.
+                Last 20 games tracks neutral win rate, L-cancel rate, conversion, and damage per opening. With 40 games on record, it compares those figures with the preceding 20. Optional AI analysis stays scoped to the game, set, character, or career you opened it from.
               </p>
               <div class="feature-pills" aria-label="Deep analysis highlights">
                 <span>Best character</span>
@@ -1639,8 +1660,8 @@
               </div>
             </div>
             <figure class="feature-shot">
-              <img loading="lazy" decoding="async" src="screenshots/app-dashboard.png" alt="MAGI dashboard with replay analysis summary" />
-              <figcaption>Dashboard context turns local replay history into readable direction.</figcaption>
+              <img loading="lazy" decoding="async" src="screenshots/app-dashboard.png" alt="MAGI Dashboard with the career summary, Peach as Best character, and Last 20 games charts" />
+              <figcaption>Career progress and recent form appear alongside your best character.</figcaption>
             </figure>
           </div>
         </div>
@@ -1655,7 +1676,10 @@
                 <p>Stats that matter</p>
               </div>
               <p>
-                Explore character records, execution and punish statistics, matchup results, and supported character-specific sequences. Click the surrounding stats for replay examples, expand core metrics for explanations, and open details for habits, recovery, stock losses, stages, and lifetime totals. Move and technique entries link to short replay clips when timestamp evidence and the original replay are available.
+                Each character has one scrolling page with their record, last 20 results, headline stats, and sections for neutral, punish, play under pressure, offstage play, stocks lost, and stages and matchups. The Read uses optional AI to point you to the sections behind its coaching suggestions.
+              </p>
+              <p>
+                Move and technique entries open short replay clips when timestamp evidence and the original replay are available.
               </p>
               <div class="feature-pills" aria-label="Stats tracking highlights">
                 <span>L-cancel %</span>
@@ -1666,16 +1690,12 @@
             </div>
             <div class="feature-media stats-showcase">
               <figure class="feature-shot feature-shot-wide">
-                <img loading="lazy" decoding="async" src="screenshots/app-characters.png" alt="MAGI character stats page" />
-                <figcaption>All-character tracking shows roster-wide performance at a glance.</figcaption>
+                <img loading="lazy" decoding="async" src="screenshots/app-character-overview.png" alt="MAGI Marth character page with the wireframe, recent results, headline charts, and The Read" />
+                <figcaption>Marth’s character page puts recent results and headline stats around the wireframe, with The Read below.</figcaption>
               </figure>
-              <figure class="feature-shot">
-                <img loading="lazy" decoding="async" src="screenshots/app-character-overview.png" alt="Current MAGI Marth overview with statistics and action clip links" />
-                <figcaption>Character overviews connect supported statistics to action clips.</figcaption>
-              </figure>
-              <figure class="feature-shot">
-                <img loading="lazy" decoding="async" src="screenshots/app-character-moves.png" alt="MAGI character move and technique breakdown" />
-                <figcaption>Explore move usage and supported technique examples in the character breakdown.</figcaption>
+              <figure class="feature-shot feature-shot-wide">
+                <img loading="lazy" decoding="async" src="screenshots/app-characters.png" alt="MAGI Characters roster grid" />
+                <figcaption>Compare records across the roster and open a character for their full breakdown.</figcaption>
               </figure>
             </div>
           </div>
@@ -1816,11 +1836,11 @@
             <details class="faq-item" data-etch><summary>What is AI doing?</summary><div class="faq-body"><p>MAGI computes statistics and supported event detections from replay data. Optional AI features interpret supplied summaries and suggest coaching, scouting, and practice ideas. Those suggestions can be wrong; replay timestamps and clips are available for supported moments, not every claim.</p></div></details>
             <details class="faq-item" data-etch><summary>Where does my data go?</summary><div class="faq-body"><p>Your replay files stay where you store them. Parsed statistics, notes, and cached reports are stored locally. Hosted AI features send selected summaries, game context, and prompts to the provider you choose; cloud voice sends the text to speak. A local model can keep analysis local. Downloads, update checks, and optional hosted services still use the network.</p></div></details>
             <details class="faq-item" data-etch><summary>What does it cost?</summary><div class="faq-body"><p>MAGI is free and MIT-licensed. Parsing, statistics, browsing, and manual notes work without AI. Hosted AI and cloud voice may have provider charges or usage limits. You can configure your own provider or use a supported local model.</p></div></details>
-            <details class="faq-item" data-etch><summary>Can I use my ChatGPT plan or another AI provider?</summary><div class="faq-body"><p>Yes. In Settings → AI → ChatGPT plan, choose Continue with ChatGPT, complete browser sign-in and plan-usage consent, and select an available model. Account eligibility and usage limits apply. This connection does not give MAGI access to your ChatGPT conversations. MAGI also supports OpenAI, Azure OpenAI, OpenRouter, Anthropic, Gemini, local OpenAI-compatible endpoints such as Ollama or LM Studio, and Pollinations as an optional no-key hosted provider. Their availability, models, and limits vary. <a href="https://developers.openai.com/siwc/token-sharing-open-source" target="_blank" rel="noreferrer">OpenAI's plan-usage documentation</a>.</p></div></details>
+            <details class="faq-item" data-etch><summary>Can I use my ChatGPT plan or another AI provider?</summary><div class="faq-body"><p>Yes. In Settings → AI → ChatGPT plan, choose Continue with ChatGPT, complete browser sign-in and plan-usage consent, and select an available model. Account eligibility and usage limits apply. This connection does not give MAGI access to your ChatGPT conversations. MAGI also supports OpenAI, Azure OpenAI, OpenRouter, Anthropic, Gemini, local OpenAI-compatible endpoints such as Ollama or LM Studio. OpenRouter includes a rate-limited Free Models Router that requires an OpenRouter API key. <a href="https://developers.openai.com/siwc/token-sharing-open-source" target="_blank" rel="noreferrer">OpenAI's plan-usage documentation</a>.</p></div></details>
             <details class="faq-item" data-etch><summary>Does every stat or AI claim have a replay clip?</summary><div class="faq-body"><p>No. Supported timestamps, stock markers, highlights, and character action entries can open replay moments, but some older or count-only metrics have no timestamp evidence. Missing replay files cannot be played. AI suggestions need review, and named Melee techniques require their specific conditions; a similar hit sequence is not enough to confirm one.</p></div></details>
             <details class="faq-item" data-etch><summary>How does it work with Dolphin?</summary><div class="faq-body"><p>Gameplay analysis reads Slippi replay files on disk. On Windows, Play Mode can launch and host the Netplay Dolphin window; replay review can launch Playback Dolphin. MAGI does not supply gameplay inputs or modify Melee mechanics. Check the rules of your event before using live coaching in competition.</p></div></details>
             <details class="faq-item" data-etch><summary>Which platforms are supported?</summary><div class="faq-body"><p>The desktop project targets Windows, macOS, and Linux; check GitHub Releases for available builds. Native Play Mode hosting and embedded replay playback are Windows-only. Other platforms use external Dolphin playback.</p></div></details>
-            <details class="faq-item" data-etch><summary>Can I use it while streaming?</summary><div class="faq-body"><p>Play Mode is designed to keep the game and selected panels in one workspace on Windows. Configure your layout and voice volume, then make a short test recording in your capture software. Verify that your Dolphin gameplay appears in the recording and that no private notes or account details are visible.</p></div></details>
+            <details class="faq-item" data-etch><summary>Can I use it while streaming?</summary><div class="faq-body"><p>MAGI 1.18.0 can send Play Mode panels and Cornerman alerts to OBS as Browser Sources. With OBS 28 or later, you can also create a MAGI scene, save replay-buffer clips, and switch scenes automatically. See the <a href="#obs">OBS integration</a> section.</p></div></details>
           </div>
         </div>
       </section>

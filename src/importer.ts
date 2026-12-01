@@ -791,7 +791,7 @@ export async function importAndAnalyze(
     insertCoachingAnalysis(
       null,
       batchResult.sessionId,
-      llmConfig.modelId || "pollinations",
+      llmConfig.modelId ?? "unknown",
       analysis,
       undefined,
       undefined,

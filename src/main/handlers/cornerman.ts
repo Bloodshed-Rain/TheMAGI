@@ -210,7 +210,7 @@ async function handleCornermanImport(event: WatcherImportEvent): Promise<void> {
     insertCoachingAnalysis(
       event.gameId ?? null,
       null,
-      llmConfig.modelId || "pollinations",
+      llmConfig.modelId ?? "unknown",
       card,
       "cornerman",
       opponentKey,

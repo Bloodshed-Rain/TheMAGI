@@ -2,6 +2,7 @@
 
 ## 1.18.0 — Unreleased
 
+- Replace Pollinations with the OpenRouter Free Models Router. Existing Pollinations selections move to OpenRouter and require an OpenRouter API key.
 - Add **OBS integration**, under a new **Settings → OBS** section. Both parts are off until you turn them on.
 - **Browser-source overlays.** MAGI can serve four of its Play Mode modules to OBS as pages with a transparent background: **Session record**, **Input display**, **Opponent & set** and **Live stats**. Turn on **Serve overlays to OBS**, copy an address from the list, and add it to OBS as a Browser Source. Each page scales to fill the source at any size; the suggested size is listed beside each address. They show the same numbers as the Play Mode modules: the record counts the same games, and Live stats shows the stats chosen in Play Mode's Live stats module.
 - Overlay addresses take options: `?panel=1` draws a dark backing, `?align=left` or `?align=right` moves the content to an edge, and on Live stats `?stats=lCancelRate,neutralWins` picks the stats for the stream alone. Live stats lays out any number of chosen stats; more than four are drawn smaller.
