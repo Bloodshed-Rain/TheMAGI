@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.18.0 — Unreleased
+## 1.18.0 — 2026-12-01
 
 - Replace Pollinations with the OpenRouter Free Models Router. Existing Pollinations selections move to OpenRouter and require an OpenRouter API key.
 - Add **OBS integration**, under a new **Settings → OBS** section. Both parts are off until you turn them on.
