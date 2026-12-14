@@ -1,18 +1,14 @@
-name: Build & Release
+name: Publish MAGI 1.19.0
 
 on:
   push:
     branches:
-      - main
-    tags:
-      - 'v*'
-  pull_request:
-    branches:
-      - main
-  workflow_dispatch:
+      - release/1.19.0
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: magi-release-1.19.0
 
 jobs:
   ci:
@@ -21,6 +17,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ad0a330d2f5494536ca20c5986f1927269f2ae99
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -50,7 +49,6 @@ jobs:
 
   build:
     needs: ci
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
         include:
@@ -66,6 +64,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ad0a330d2f5494536ca20c5986f1927269f2ae99
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -119,13 +120,17 @@ jobs:
           if-no-files-found: error
 
   release:
+    permissions:
+      contents: write
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout release notes
         uses: actions/checkout@v4
+        with:
+          ref: ad0a330d2f5494536ca20c5986f1927269f2ae99
+          persist-credentials: false
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -140,18 +145,14 @@ jobs:
         working-directory: artifacts
         run: sha256sum *.exe *.dmg *.AppImage > SHA256SUMS.txt
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/**/*.AppImage
-            artifacts/**/*.exe
-            artifacts/**/*.dmg
-            artifacts/**/*.blockmap
-            artifacts/**/latest*.yml
-            artifacts/SHA256SUMS.txt
-          draft: false
-          generate_release_notes: false
-          body_path: docs/releases/${{ github.ref_name }}.md
+      - name: Publish checked artifacts for the tested source commit
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "ad0a330d2f5494536ca20c5986f1927269f2ae99"
+          test "$(gh api repos/Bloodshed-Rain/TheMAGI/commits/main --jq .sha)" = "ad0a330d2f5494536ca20c5986f1927269f2ae99"
+          test -s artifacts/MAGI-Setup-1.19.0.exe
+          test -s artifacts/MAGI-1.19.0.exe
+          for file in artifacts/latest{,-linux,-mac}.yml; do grep -q '^version: 1\.19\.0 "$file"; done
+          gh release create v1.19.0 artifacts/* --repo Bloodshed-Rain/TheMAGI --target ad0a330d2f5494536ca20c5986f1927269f2ae99 --title 'MAGI 1.19.0' --notes-file docs/releases/v1.19.0.md --latest
