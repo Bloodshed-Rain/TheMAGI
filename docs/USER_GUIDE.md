@@ -2,7 +2,9 @@
 
 [Back to MAGI](../README.md) · [Troubleshooting](DEVELOPMENT.md#troubleshooting)
 
-These instructions describe source version **1.18.0**. Compare the version shown in Settings with the release you downloaded.
+These instructions describe source version **1.19.0**. Compare the version shown in Settings with the release you downloaded.
+
+Open **Practice → Find patterns in my replays** to compare decisions and jump to examples. Choose a focus to track the next 20 comparable decisions. Check both how often you repeat the choice and how often the adverse outcome occurs across all options. See [How MAGI chooses a practice focus](coaching-evidence.md) for details.
 
 ## Quick Start
 

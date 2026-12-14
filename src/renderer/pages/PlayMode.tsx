@@ -40,6 +40,8 @@ import { useGlobalStore } from "../stores/useGlobalStore";
 import { CornermanLiveAlerts } from "../components/CornermanLiveAlerts";
 import { PlayLayoutEditor } from "../components/PlayLayoutEditor";
 import { PlayInputDisplay } from "../components/PlayInputDisplay";
+import { OracleButton, OracleDock } from "../components/OracleDock";
+import { useOracleStore } from "../stores/useOracleStore";
 import { PlayOracle } from "../components/PlayOracle";
 import { PlayRecentForm } from "../components/PlayRecentForm";
 import { PlaySessionRecord } from "../components/PlaySessionRecord";
@@ -69,7 +71,21 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
   const workspace = useRef<HTMLElement>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [size, setSize] = useState({ width: 640, height: 480 });
-  const host = usePlayHost(JSON.stringify([layout, editing, error]));
+  const oracleOpen = useOracleStore((s) => s.open);
+  const setOracleOpen = useOracleStore((s) => s.setOpen);
+  const host = usePlayHost(JSON.stringify([layout, editing, error, oracleOpen]));
+  const showOracle = oracleOpen && !host.gameOnly;
+  useEffect(() => {
+    if (host.gameOnly) return;
+    const shortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "9" && !e.repeat) {
+        e.preventDefault();
+        setOracleOpen(!oracleOpen);
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [host.gameOnly, oracleOpen, setOracleOpen]);
   const gameOnly = gameOnlyLayout(viewport.width, viewport.height, layout.gameOnlyPanelMode);
   const peek = usePlayEdgePeek(host.gameOnly && gameOnly.autoHide, layout.left.width, layout.right.width);
   // Too little room for a bar on each side: both sidebars share one bar and the
@@ -184,7 +200,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
   const updateSide = (side: PlaySide, change: Partial<PlaySidebar>) =>
     setLayout((current) => ({ ...current, [side]: { ...current[side], ...change } }));
   // Arranging happens in the windowed layout only; fullscreen shows the result.
-  const arranging = editing && !host.gameOnly;
+  const arranging = editing && !host.gameOnly && !showOracle;
   const { dragging, drop, grab, sidebarRef, ghostRef } = usePlayPanelDrag(arranging, (id, side, index) =>
     setLayout((current) => placePlayPanel(current, id, side, index)),
   );
@@ -276,7 +292,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
               );
             })}
           </div>
-          {editing && (
+          {arranging && (
             <fieldset className="play-stat-picker">
               <legend>Displayed stats</legend>
               {LIVE_STAT_DEFS.map((def) => (
@@ -434,6 +450,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
             <p className="helper-text">Choose modules with Customize.</p>
           ))}
         {panels.map((id, index) => {
+          if (showOracle && id === "oracle") return null;
           const label = PLAY_PANELS[id];
           const folded = layout.collapsedPanels.includes(id);
           const other: PlaySide = side === "left" ? "right" : "left";
@@ -531,6 +548,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
           {host.status.phase === "launching" ? "Launching Melee" : running ? "Melee running" : "Ready to play"}
         </span>
         <div className="play-toolbar-actions">
+          <OracleButton toolbar />
           <button
             className="btn"
             disabled={host.status.phase !== "running"}
@@ -539,9 +557,17 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
           >
             <Maximize size={15} /> Fullscreen
           </button>
-          <button className="btn" aria-pressed={editing} disabled={!ready} onClick={() => setEditing(!editing)}>
+          <button
+            className="btn"
+            aria-pressed={arranging}
+            disabled={!ready}
+            onClick={() => {
+              setOracleOpen(false);
+              setEditing(!arranging);
+            }}
+          >
             <Settings2 size={15} />
-            {editing ? "Done" : "Customize"}
+            {arranging ? "Done" : "Customize"}
           </button>
           {ready && cornermanEnabled && (
             <button className="btn" disabled={cornerBusy} onClick={() => void startCorner()}>
@@ -558,7 +584,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
           </button>
         </div>
       </header>
-      {editing && (
+      {arranging && (
         <PlayLayoutEditor layout={layout} setLayout={setLayout} ready={ready} saveState={saveState} grab={grab} />
       )}
       {liveSetup && cornermanEnabled && (
@@ -581,7 +607,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
         </div>
       )}
       <main
-        className="play-workspace"
+        className={showOracle ? "play-workspace has-oracle" : "play-workspace"}
         ref={workspace}
         style={
           {
@@ -631,7 +657,7 @@ export function PlayMode({ onExit }: { onExit: () => void }) {
             <small role="status">{saveState}</small>
           </footer>
         </section>
-        {sidebar("right")}
+        {showOracle ? <OracleDock play /> : sidebar("right")}
         {arranging && (["left", "right"] as const).filter((side) => !layout[side].collapsed).map(resizer)}
       </main>
       {dragging && (

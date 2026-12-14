@@ -171,7 +171,8 @@ function coachingSetup(): PlayCoachingSetup {
 /** Wins and losses since the day of play began or the player's last reset. */
 export function currentPlayRecord(): PlayRecord {
   const config = loadConfig();
-  const identities = [config.connectCode, config.targetPlayer].filter((id): id is string => Boolean(id?.trim()));
+  const identity = config.connectCode?.trim() || config.targetPlayer?.trim();
+  const identities = identity ? [identity] : [];
   const { since, fromReset } = playRecordWindowStart(config.playRecordResetAt, new Date());
   const games = identities.length ? getPlayRecordGames(identities, playRecordQueryFloor(since)) : [];
   return {

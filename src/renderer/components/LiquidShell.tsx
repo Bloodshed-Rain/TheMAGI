@@ -1,3 +1,4 @@
+import { TweaksPanel } from "./TweaksPanel";
 import { ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "react-router-dom";
@@ -118,15 +119,18 @@ export function LiquidShell({
         {systemItems.filter((item) => item.id !== "play").map(renderItem)}
 
         <div className="sidebar-footer">
-          <button
-            type="button"
-            className="sidebar-search-hint"
-            onClick={() => window.dispatchEvent(new CustomEvent("magi:open-palette"))}
-            aria-label="Open command palette"
-          >
-            <span className="sidebar-search-hint-label">Search</span>
-            <kbd className="cmd-kbd">Ctrl K</kbd>
-          </button>
+          <div className="sidebar-tools">
+            <button
+              type="button"
+              className="sidebar-search-hint"
+              onClick={() => window.dispatchEvent(new CustomEvent("magi:open-palette"))}
+              aria-label="Open command palette"
+            >
+              <span className="sidebar-search-hint-label">Search</span>
+              <kbd className="cmd-kbd">Ctrl K</kbd>
+            </button>
+            <TweaksPanel />
+          </div>
           <div className="sidebar-footer-row">
             <span
               className={watcherActive ? "sidebar-status-dot is-live" : "sidebar-status-dot"}

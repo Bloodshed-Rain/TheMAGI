@@ -1,3 +1,4 @@
+import { OracleIcon } from "./NavIcons";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronRight, Zap, UserCircle } from "lucide-react";
@@ -275,7 +276,7 @@ export function CommandPalette({ navigateTo, onImport, isOpen, onOpenChange }: C
         label: "MAGI Oracle",
         category: "navigate",
         shortcut: isMac() ? "\u2318 9" : "Ctrl+9",
-        icon: <NavIcon />,
+        icon: <OracleIcon size={20} />,
         action: () => {
           navigateTo("oracle");
           close();

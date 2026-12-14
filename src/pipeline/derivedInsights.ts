@@ -4,7 +4,7 @@ import type { DerivedInsights, HabitProfile } from "./types.js";
 import type { GameFrameEvents, HabitInstance, HabitSituation, PlayerSlot } from "./frameEvents.js";
 import { ratio, entropy, frameToTimestamp } from "./helpers.js";
 import { isOffstageKill } from "./killEvidence.js";
-import { hitLabel } from "./gameEvidence.js";
+import { conversionHitLabel, hitLabel } from "./gameEvidence.js";
 
 /** Names one hit of a conversion; item hits are named by the item that dealt them (gameEvidence.hitLabel). */
 type HitNamer = (conversion: ConversionType, move: { frame: number; moveId: number }) => string;
@@ -203,7 +203,7 @@ export function buildDerivedInsights(
         timestamp: frameToTimestamp(c.startFrame),
         frame: c.startFrame,
         type: offstageKill ? "edgeguard_kill" : "kill",
-        description: `Took a stock: conversion from ${Math.round(c.startPercent)}% finished with ${moveName} (${c.moves.length} hits, ${dmg}%; opponent died at ${Math.round(c.endPercent ?? c.currentPercent)}%)`,
+        description: `Took a stock: conversion from ${Math.round(c.startPercent)}% finished with ${moveName} (${conversionHitLabel(c.moves)}, ${dmg}%; opponent died at ${Math.round(c.endPercent ?? c.currentPercent)}%)`,
       });
     }
   }
@@ -259,7 +259,7 @@ export function buildDerivedInsights(
           timestamp: frameToTimestamp(c.startFrame),
           frame: c.startFrame,
           type: "big_punish",
-          description: `${Math.round(dmg)}% punish starting with ${opener} (${moves.length} hits, opponent at ${Math.round(c.startPercent)}%)`,
+          description: `${Math.round(dmg)}% punish starting with ${opener} (${conversionHitLabel(c.moves)}, opponent at ${Math.round(c.startPercent)}%)`,
         });
       }
     }

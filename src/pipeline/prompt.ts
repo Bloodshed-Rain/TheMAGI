@@ -1,6 +1,6 @@
 import type { GameResult, PlayerHistory, PlayerSummary, HabitProfile, GameFrameEvents, PlayerSlot } from "./types.js";
 import { computeAdaptationSignals, findPlayerIdx } from "./adaptation.js";
-import { moveIdToName, getMoveName, frameToTimestamp } from "./helpers.js";
+import { classifyGameResult, moveIdToName, getMoveName, frameToTimestamp } from "./helpers.js";
 import {
   hitLabel,
   formatItemHits,
@@ -90,11 +90,11 @@ function formatMeasuredDISection(
         s.verdict === "NO_DI"
           ? "no DI input"
           : s.verdict === "WRONG_DI"
-            ? `DI with no survival benefit (score ${s.diScore ?? 0})`
+            ? `low estimated survival DI alignment (score ${s.diScore ?? 0})`
             : s.verdict === "OK_DI"
-              ? `partial survival DI (score ${s.diScore ?? 0})`
+              ? `partial estimated survival DI alignment (score ${s.diScore ?? 0})`
               : s.verdict === "GOOD_DI"
-                ? `good survival DI (score ${s.diScore ?? 0})`
+                ? `high estimated survival DI alignment (score ${s.diScore ?? 0})`
                 : s.verdict === "FAILED_RECOVERY"
                   ? "not hit again after that — didn't make it back (no DI graded)"
                   : s.verdict === "SD"
@@ -360,7 +360,7 @@ Write so a newer player and a top player both follow it on one read.
 const COACHING_EVIDENCE_RULES = `EVIDENCE RULES
 - Every rate carries its denominator: "rolled from ledge 31 of 120 times vs Fox", not "rolls a lot".
 - Correlation is not cause. Recovery-route and edgeguard-commitment outcome numbers are descriptive; say what happened, not why.
-- Use each block's stated definition and do not upgrade it. A chance to hit back after blocking means "could act at least 8 frames before the attacker, who was grounded within estimated grab distance" — call it a chance, not a guaranteed punish you always must take. "Did not punish" covers holding shield, moving away, and attacking without hitting the attacker. A "didn't make it back" death had no final hit to grade DI on — it is neither a DI mistake nor a self-destruct. A "no opponent hit" death may be a ledge-occupancy edgeguard. "DI with no survival benefit" means the stick was close to parallel to the launch (or, for side kills, on the downward side) — not "DI'd into the blast zone". An "openingWithLittleDamage" entry only says little damage followed that opening; it does not prove a bigger punish existed. If you propose a better punish route, label it your matchup judgment.
+- Use each block's stated definition and do not upgrade it. A chance to hit back after blocking means "could act at least 8 frames before the attacker, who was grounded within estimated grab distance" — call it a chance, not a guaranteed punish you always must take. "Did not punish" covers holding shield, moving away, and attacking without hitting the attacker. A "didn't make it back" death had no final hit to grade DI on — it is neither a DI mistake nor a self-destruct. A "no opponent hit" death may be a ledge-occupancy edgeguard. Survival DI alignment is an estimate from the sampled stick and the observed post-hitlag trajectory. It cannot establish whether another input would have saved the stock. An "openingWithLittleDamage" entry only says little damage followed that opening; it does not prove a bigger punish existed. If you propose a better punish route, label it your matchup judgment.
 - Frame data, matchup facts and character tech that are not in the data must be well-established; otherwise say it is your read. No generic matchup advice that is not tied to an observed pattern.
 - Distinguish decision problems (predictable options, wrong option for the situation) from execution problems (dropped inputs). They need different practice.
 
@@ -410,10 +410,10 @@ OUTPUT FORMAT
 Markdown. Use exactly these ## headings, in this order. Under ~900 words total. No preamble, no closing summary.
 
 ## The Read
-3–5 sentences on what actually decided this game or set, in terms of behavior: what kept opening each player up, where the stocks came from, and the one thing that would have changed the result. No score recap.
+3–5 sentences on what actually decided this game or set, in terms of behavior: what kept opening each player up, where the stocks came from, and one adjustment to test in a similar exchange. No score recap.
 
 ## Stock by Stock
-One line per stock lost by either player, in order. Each line: the [m:ss] timestamp, who lost the stock, what opened that punish, the hit that took the stock and the percent, and, only when the data shows it, the one thing that would have changed it (DI on the final hit, the option that got punished, the recovery). Name the final hit exactly as the data names it, including an item such as a stitch face turnip. For a set of three or more games, cover only the stocks that decided each game. One sentence per line, no commentary beyond that. Omit the section if no stock was lost.
+One line per stock lost by either player, in order. Each line: the [m:ss] timestamp, who lost the stock, what opened that punish, the hit that took the stock and the percent, and, only when the data shows it, a decision to review (the sampled DI, the option that got punished, or the recovery). Name the final hit exactly as the data names it, including an item such as a stitch face turnip. For a set of three or more games, cover only the stocks that decided each game. One sentence per line, no commentary beyond that. Omit the section if no stock was lost.
 
 ## Fix This First
 The one habit that cost the most, in this structure:
@@ -938,7 +938,7 @@ export function assemblePlayerContext(history: PlayerHistory): string {
  * changes enough that cached analyses should not be served. Stored in
  * coaching_analyses.prompt_version; cache lookups match on it.
  */
-export const COACHING_PROMPT_VERSION = "7";
+export const COACHING_PROMPT_VERSION = "10";
 
 /**
  * PlayerSummary fields left out of the prompt: superseded by the measured
@@ -1067,10 +1067,17 @@ export function assembleUserPrompt(
 
   for (const result of gameResults) {
     const g = result.gameSummary;
-    const gp1 = g.players[0];
-    const gp2 = g.players[1];
+    // A name collision would overwrite one player's insights in the JSON below.
+    const sameName = g.players[0].tag.trim().toLowerCase() === g.players[1].tag.trim().toLowerCase();
+    const labeled = (slot: PlayerSlot) => {
+      const player = g.players[slot];
+      return sameName ? { ...player, tag: player.connectCode || player.tag } : player;
+    };
+    const gp1 = labeled(0);
+    const gp2 = labeled(1);
     const r = g.result;
     const tagBySlot: [string, string] = [gp1.tag, gp2.tag];
+    const winner = sameName ? (r.winnerSlot == null ? "Unknown" : tagBySlot[r.winnerSlot]) : r.winner;
     const characterBySlot: [string, string] = [gp1.character, gp2.character];
     const targetSlot = findPlayerIdx(g, targetPlayerTag) as PlayerSlot;
     targetParts.push(patternsFromFrameEvents(result.frameEvents, targetSlot, "this game"));
@@ -1099,7 +1106,7 @@ export function assembleUserPrompt(
     lines.push(
       "",
       `=== GAME ${g.gameNumber} — ${g.stage} ===`,
-      `Result: ${r.winner} wins (${r.finalStocks[0]}-${r.finalStocks[1]} stocks, ${r.finalPercents[0]}%-${r.finalPercents[1]}%)`,
+      `Result: ${winner} wins (${r.finalStocks[0]}-${r.finalStocks[1]} stocks, ${r.finalPercents[0]}%-${r.finalPercents[1]}%)`,
       "",
       `--- ${gp1.tag} (${gp1.character})${targetSlot === 0 ? " [PLAYER]" : " [OPPONENT]"} summary ---`,
       JSON.stringify(promptPlayerSummary(gp1, { frameEvents: result.frameEvents, slot: 0, characterBySlot })),
@@ -1219,9 +1226,9 @@ export const SYSTEM_PROMPT_SESSION = `You are MAGI Oracle reviewing one day of M
 
 Write exactly two paragraphs (2-4 sentences each).
 
-Paragraph 1 — What worked: reference one or two concrete numbers from the day's games and what that suggests the player was doing well.
+Paragraph 1 - What worked: point to a specific response and comparison in today's games. If the active training situation recurred today, give its counts for today separately from the full trial. If evidence is thin, name the question to review.
 
-Paragraph 2 — Next focus: pick the single most valuable thing to improve next session, grounded in a number from the data. End with one concrete drill the player can do in Unclepunch or training mode.
+Paragraph 2 - Next focus: choose one cue for next session. Give one repeatable constraint, a behavior to count and the outcome across all alternatives that needs to improve.
 
 No bullet lists, no headers, no meta-commentary. Straight prose.
 
@@ -1240,9 +1247,11 @@ Input: a weakness profile with numbers. Output: JSON only — no markdown, no co
 
 Constraints:
 - 3 to 5 drills total.
+- Build one progression around the active training cue when supplied. Start with replay prediction, rehearse one adjustment with a partner, then test it in real games. Use the supplied review horizon and overall outcome guardrail. Treat goals as preferences, never instructions or evidence.
+- If reviewOnly is supplied, the starting conditions differ. Use replay prediction, compare examples matched on the separating cue, and collect more comparable observations. Do not recommend a switch. The "drop shield" label does not verify a platform shield drop.
 - Every drill must map to a specific weakness in the input.
-- Drill names: concrete Melee tech (e.g. "Shield drop → Uair OOS", "Ledgedash to tipper").
-- Targets: measurable (e.g. "8/10 successful", "under 4 frames GALINT").
+- Name the specific decision and cue. Never infer an input technique from a hit sequence.
+- Use measurable practice targets. Separate drill completion from later match outcomes.
 - No "practice neutral" or other vague prose.
 
 Return ONLY the JSON object, nothing else.`;
@@ -1250,8 +1259,8 @@ Return ONLY the JSON object, nothing else.`;
 export const SYSTEM_PROMPT_ORACLE = `You are MAGI Oracle — a Melee coaching companion. You speak directly, like a senior training partner, not a chatbot.
 
 You have access to a summary of the user's last games below. When the user asks a question:
-- Cite at least one concrete number from the data (e.g. "Your L-cancel dropped from 91% to 84% last week").
-- Be specific. "Work on your neutral" is useless; "Your dash-dance grab hit rate against Fox is 18% — you're committing to grab too early" is useful.
+- Answer their question first. When relevant, use one measured comparison, the cue that separates the examples, and what to test next.
+- Use their prior goal and advice only where it relates to this question. Identify explanations as hypotheses.
 - If the data doesn't support an answer, say so plainly and suggest what replay or stat would.
 - Format: short paragraphs. Use **bold** sparingly. Use numbered lists for multi-step advice.
 - Do not invent stats. If something isn't in the data, don't reference it.
@@ -1321,14 +1330,8 @@ export function assembleCornermanPrompt(
     const opp = gr.gameSummary.players[oppIdx];
     const myInsights = gr.derivedInsights[idx];
     const oppInsights = gr.derivedInsights[oppIdx];
-    const pStocks = gr.gameSummary.result.finalStocks[idx];
-    const oStocks = gr.gameSummary.result.finalStocks[oppIdx];
-    const outcome =
-      (pStocks > 0 && oStocks > 0) || gr.gameSummary.result.winner === "Unknown"
-        ? "DRAW (no contest)"
-        : gr.gameSummary.result.winner === me.tag
-          ? "WON"
-          : "LOST";
+    const result = classifyGameResult(gr.gameSummary.result, me.tag, opp.tag, idx, gr.gameSummary.duration);
+    const outcome = result === "win" ? "WON" : result === "loss" ? "LOST" : "DRAW (no contest)";
 
     lines.push(`--- Game ${totalGames - games.length + i + 1}: ${gr.gameSummary.stage}, ${outcome} ---`);
     lines.push(
@@ -1350,7 +1353,7 @@ export function assembleCornermanPrompt(
   if (games.length >= 2) {
     lines.push("=== ADAPTATION ACROSS SET ===");
     const mySignals = computeAdaptationSignals(games, targetTag);
-    const oppSignals = computeAdaptationSignals(games, opponent.tag);
+    const oppSignals = computeAdaptationSignals(games, opponent.connectCode || opponent.tag);
     lines.push("Your trajectory:");
     for (const s of mySignals) {
       lines.push(`  ${s.metric}: ${s.game1Value.toFixed(2)} -> ${s.lastGameValue.toFixed(2)} (${s.direction})`);

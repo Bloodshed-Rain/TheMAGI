@@ -111,6 +111,7 @@ declare global {
       analyzeCharacterBlurb: (character: string, force?: boolean) => Promise<CharacterBlurbResult>;
       analyzeCareer: (force?: boolean, streamId?: string) => Promise<CareerAnalysisResult>;
       analyzeSession: (date: string, force?: boolean) => Promise<string>;
+      coachingTraining: (action?:import("../coachingDevelopment").DevelopmentAction)=>Promise<import("../coachingDevelopment").TrainingView|null>;
       generatePracticePlan: (weaknessSummary: string) => Promise<{
         id: number;
         name: string;
@@ -146,6 +147,8 @@ declare global {
       getStageRecords: () => Promise<any[]>;
       getRecentGames: (limit: number) => Promise<any[]>;
       getLibraryGames: (filters: {
+        highlight?: string;
+        playerCharacter?: string;
         search?: string;
         char?: string;
         stage?: string;

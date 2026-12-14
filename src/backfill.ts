@@ -32,6 +32,9 @@ import {
 } from "./db";
 import { persistFrameEvents } from "./importer";
 import { buildInsertGameStatsParams } from "./replayAnalyzer";
+import { exactStudySlot } from "./pipeline/replayInvestigation";
+import { saveStudyMovement } from "./coachingArchive";
+import { FRAME_EVENTS_VERSION } from "./pipeline/frameEvents";
 
 const PARSE_BATCH_SIZE = 8;
 
@@ -45,6 +48,7 @@ export interface BackfillProgress {
 }
 
 export interface BackfillOptions {
+  candidates?: BackfillCandidate[];
   /** Re-process every game, replacing existing event rows. */
   force?: boolean;
   /** Cap the number of games processed this run. */
@@ -62,7 +66,11 @@ function hashFile(filePath: string): Promise<string> {
   });
 }
 
-async function processCandidate(candidate: BackfillCandidate, progress: BackfillProgress): Promise<void> {
+async function processCandidate(
+  candidate: BackfillCandidate,
+  progress: BackfillProgress,
+  options: BackfillOptions,
+): Promise<void> {
   if (!fs.existsSync(candidate.replayPath)) {
     progress.missingFile++;
     return;
@@ -77,7 +85,17 @@ async function processCandidate(candidate: BackfillCandidate, progress: Backfill
   }
 
   const gameResult = await parsePool.parse(candidate.replayPath, 1);
+  const exact = exactStudySlot(gameResult, candidate.playerTag);
+  if (options.candidates && exact == null) {
+    progress.failed++;
+    return;
+  }
   const playerIdx = findPlayerIdx(gameResult.gameSummary, candidate.playerTag);
+  if (!options.force && candidate.version === FRAME_EVENTS_VERSION) {
+    saveStudyMovement(getDb(), candidate.id, gameResult.frameEvents, playerIdx);
+    progress.backfilled++;
+    return;
+  }
   const player = gameResult.gameSummary.players[playerIdx];
 
   const tx = getDb().transaction(() => {
@@ -100,7 +118,7 @@ async function processCandidate(candidate: BackfillCandidate, progress: Backfill
 }
 
 export async function backfillFrameEvents(options: BackfillOptions = {}): Promise<BackfillProgress> {
-  const candidates = getBackfillCandidates(options.force === true, options.limit);
+  const candidates = options.candidates ?? getBackfillCandidates(options.force === true, options.limit);
   const progress: BackfillProgress = {
     total: candidates.length,
     done: 0,
@@ -115,7 +133,7 @@ export async function backfillFrameEvents(options: BackfillOptions = {}): Promis
     await Promise.all(
       batch.map(async (candidate) => {
         try {
-          await processCandidate(candidate, progress);
+          await processCandidate(candidate, progress, options);
         } catch (err) {
           progress.failed++;
           console.warn(

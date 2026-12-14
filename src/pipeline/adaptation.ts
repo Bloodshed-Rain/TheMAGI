@@ -1,100 +1,18 @@
-import type { GameSummary, GameResult, DerivedInsights, PlayerSummary } from "./types.js";
+import type { GameResult, DerivedInsights, PlayerSummary } from "./types.js";
 import { ratio } from "./helpers.js";
+import { findPlayerIdx, matchPlayerSlot } from "./playerIdentity.js";
+export { findPlayerIdx } from "./playerIdentity.js";
 
 // ── Adaptation signals ────────────────────────────────────────────────
 
-/** Normalize a connect code for comparison: uppercase, strip leading zeros from number */
-function normalizeCode(code: string): string {
-  const trimmed = code.trim().toUpperCase();
-  const hashIdx = trimmed.indexOf("#");
-  if (hashIdx < 0) return trimmed;
-  const prefix = trimmed.slice(0, hashIdx);
-  const num = trimmed.slice(hashIdx + 1).replace(/^0+/, "") || "0";
-  return `${prefix}#${num}`;
-}
-
-/** Check if a tag is effectively empty/unknown */
-function isEmptyTag(tag: string): boolean {
-  const t = tag.trim().toLowerCase();
-  return t === "" || t === "unknown" || t === "player" || t === "no tag";
-}
-
-/**
- * Score how well a player matches the identifier. Higher = better match.
- * Returns 0 if no match at all.
- */
-function matchScore(
-  player: { tag: string; connectCode: string },
-  id: string,
-  idLower: string,
-  isConnectCode: boolean,
-): number {
-  const tagLower = player.tag.toLowerCase();
-  const codeLower = player.connectCode.toLowerCase();
-  const tagEmpty = isEmptyTag(player.tag);
-
-  // Connect code matching (identifier contains #)
-  if (isConnectCode) {
-    const idNorm = normalizeCode(id);
-    if (player.connectCode && normalizeCode(player.connectCode) === idNorm) return 100;
-
-    const codePrefix = idLower.split("#")[0]!;
-    if (codePrefix && !tagEmpty && tagLower === codePrefix) return 80;
-    if (codePrefix && codePrefix.length >= 3 && !tagEmpty && tagLower.includes(codePrefix)) return 40;
-  }
-
-  // Exact tag match (case-sensitive)
-  if (!tagEmpty && player.tag === id) return 100;
-  // Case-insensitive tag match
-  if (!tagEmpty && tagLower === idLower) return 95;
-
-  // Connect code match for tag-style identifiers
-  if (!isConnectCode && player.connectCode && codeLower === idLower) return 90;
-
-  // Tag contains identifier (e.g., id "Sait" in tag "Saitor")
-  if (idLower.length >= 3 && !tagEmpty && tagLower.includes(idLower)) return 50;
-  // Identifier contains tag (e.g., id "Saitor123" contains tag "Saitor")
-  if (!tagEmpty && player.tag.length >= 3 && idLower.includes(tagLower)) return 45;
-
-  // Connect code prefix match (e.g., id "FOX" matches code "FOX#123")
-  if (!isConnectCode && idLower.length >= 3 && player.connectCode && codeLower.startsWith(idLower)) return 30;
-
-  return 0;
-}
-
-export function findPlayerIdx(gameSummary: GameSummary, playerIdentifier: string): 0 | 1 {
-  const id = playerIdentifier.trim();
-  if (!id) {
-    console.warn("[findPlayerIdx] Empty player identifier — defaulting to player 0");
-    return 0;
-  }
-
-  const idLower = id.toLowerCase();
-  const p0 = gameSummary.players[0];
-  const p1 = gameSummary.players[1];
-  const isConnectCode = id.includes("#");
-
-  // Score both players and pick the better match
-  const score0 = matchScore(p0, id, idLower, isConnectCode);
-  const score1 = matchScore(p1, id, idLower, isConnectCode);
-
-  if (score0 > 0 || score1 > 0) {
-    if (score0 >= score1) return 0;
-    return 1;
-  }
-
-  // No match from scoring — try fallback: prefer non-empty player
-  const p0Empty = isEmptyTag(p0.tag) && !p0.connectCode;
-  const p1Empty = isEmptyTag(p1.tag) && !p1.connectCode;
-  if (!p0Empty && p1Empty) return 0;
-  if (!p1Empty && p0Empty) return 1;
-
-  console.error(
-    `[findPlayerIdx] MATCH FAILED for "${id}" — ` +
-      `p0="${p0.tag}" (${p0.connectCode || "no code"}), ` +
-      `p1="${p1.tag}" (${p1.connectCode || "no code"}). Defaulting to player 0.`,
-  );
-  return 0;
+export function attachAdaptationSignals(games: GameResult[], target: string): void {
+  if (games.length < 2) return;
+  const last = games[games.length - 1]!;
+  const slot = findPlayerIdx(last.gameSummary, target);
+  const other = slot === 0 ? 1 : 0;
+  const opponent = last.gameSummary.players[other];
+  last.derivedInsights[slot].adaptationSignals = computeAdaptationSignals(games, target);
+  last.derivedInsights[other].adaptationSignals = computeAdaptationSignals(games, opponent.connectCode || opponent.tag);
 }
 
 function getGrabFrequency(player: PlayerSummary): number {
@@ -109,6 +27,14 @@ export function computeAdaptationSignals(
   playerTag: string,
 ): DerivedInsights["adaptationSignals"] {
   if (gameResults.length < 2) return [];
+
+  // Do not transfer a trajectory to someone else when opponents change.
+  const matched: { player: PlayerSummary; insights: DerivedInsights }[] = [];
+  for (const game of gameResults) {
+    const slot = matchPlayerSlot(game.gameSummary, playerTag);
+    if (slot === null) return [];
+    matched.push({ player: game.gameSummary.players[slot], insights: game.derivedInsights[slot] });
+  }
 
   // Extract per-game values for each metric across the full set
   type MetricExtractor = (player: PlayerSummary, insights: DerivedInsights) => number;
@@ -135,10 +61,7 @@ export function computeAdaptationSignals(
 
   // Build trajectory (per-game values) for each metric
   const metrics = metricDefs.map(({ metric, extract, higherIsBetter }) => {
-    const trajectory = gameResults.map((gr) => {
-      const idx = findPlayerIdx(gr.gameSummary, playerTag);
-      return extract(gr.gameSummary.players[idx], gr.derivedInsights[idx]);
-    });
+    const trajectory = matched.map(({ player, insights }) => extract(player, insights));
     return {
       metric,
       game1Value: trajectory[0]!,

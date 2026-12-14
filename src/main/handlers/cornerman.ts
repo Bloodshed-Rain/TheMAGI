@@ -11,8 +11,7 @@ import {
 import type { CornermanLiveBaseline, CornermanLiveSnapshot } from "../../cornermanLiveStats.js";
 import { importReplay } from "../../importer.js";
 import { SYSTEM_PROMPT_CORNERMAN, assembleCornermanPrompt } from "../../pipeline/index.js";
-import { callLLMStream } from "../../llm.js";
-import { llmQueue } from "../../llmQueue.js";
+import { gameStudy, matchupMemory, writeCoaching } from "../../investigativeCoaching.js";
 import { type SafeHandleFn, validatePath } from "../ipc.js";
 import { getMainWindow, setImportListener, type WatcherImportEvent } from "../state.js";
 import { publishLiveFeed } from "../liveFeed.js";
@@ -109,11 +108,11 @@ function getLiveBaseline(targetTag: string): CornermanLiveBaseline | null {
                 gs.neutral_win_rate AS neutralWinRate
          FROM game_stats gs
          JOIN games g ON g.id = gs.game_id
-         WHERE g.player_tag = ? OR g.player_connect_code = ?
+         WHERE ${targetTag.includes("#") ? "g.player_connect_code" : "g.player_tag"} = ? COLLATE NOCASE
          ORDER BY g.played_at DESC
          LIMIT 20`,
       )
-      .all(targetTag, targetTag) as Array<{
+      .all(targetTag.trim()) as Array<{
       lCancelRate: number;
       openingsPerKill: number;
       avgDamagePerOpening: number;
@@ -167,8 +166,9 @@ async function handleCornermanImport(event: WatcherImportEvent): Promise<void> {
 
   const { games, wins, losses, opponentKey, opponentTag } = outcome.state;
   const totalGames = games.length; // full count before slicing for prompt cap
+  const reviewed = games.slice(-MAX_PROMPT_GAMES).map((g) => g.gameResult);
   const userPrompt = assembleCornermanPrompt(
-    games.slice(-MAX_PROMPT_GAMES).map((g) => g.gameResult),
+    reviewed,
     session.targetTag,
     { wins, losses },
     getCachedDossier(opponentKey),
@@ -179,11 +179,16 @@ async function handleCornermanImport(event: WatcherImportEvent): Promise<void> {
 
   let card: string;
   try {
-    card = await llmQueue.enqueue(() =>
-      callLLMStream({ systemPrompt: SYSTEM_PROMPT_CORNERMAN, userPrompt, config: llmConfig }, (chunk) => {
+    card = await writeCoaching(
+      { systemPrompt: SYSTEM_PROMPT_CORNERMAN, userPrompt, config: llmConfig },
+      gameStudy(reviewed, session.targetTag),
+      (chunk) => {
         if (session !== mySession) return; // stale session — drop chunks from the old session
         broadcast("cornerman:stream", chunk);
-      }),
+      },
+      matchupMemory(getDb(), reviewed, session.targetTag),
+      undefined,
+      "between-games",
     );
   } catch (err) {
     if (session === mySession) {

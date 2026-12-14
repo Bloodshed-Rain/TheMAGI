@@ -2,6 +2,8 @@ import crypto from "crypto";
 import fs from "fs";
 import type Database from "better-sqlite3";
 import { loadConfig } from "./config";
+import { persistFrameEvents } from "./importer";
+import type { GameFrameEvents } from "./pipeline/frameEvents";
 import { getActiveModelId } from "./llm";
 import {
   findPlayerIdx,
@@ -25,6 +27,7 @@ import {
 
 /** Row shape from the `games` table */
 interface GameRow {
+  player_tag: string;
   id: number;
   replay_path: string;
   replay_hash: string;
@@ -52,6 +55,7 @@ export interface ProcessReplayResult {
 export interface AnalysisGeneratorResult {
   analysisText: string;
   gameResult: {
+    frameEvents?: GameFrameEvents;
     gameSummary: GameSummary;
     derivedInsights: [DerivedInsights, DerivedInsights];
     highlights: [GameHighlight[], GameHighlight[]];
@@ -249,24 +253,28 @@ export async function processReplay(
   // ── 1. Check if this replay is already in the database ─────────────
 
   const existingGame = db
-    .prepare("SELECT id, replay_path, replay_hash, session_id FROM games WHERE replay_hash = ?")
+    .prepare("SELECT id, replay_path, replay_hash, session_id,player_tag FROM games WHERE replay_hash = ?")
     .get(fileHash) as GameRow | undefined;
 
   if (existingGame) {
     // ── 2. Game exists — look for cached analysis ────────────────────
 
-    const currentModelId = getActiveModelId(loadConfig());
+    const config = loadConfig();
+    const currentModelId = getActiveModelId(config);
+    const target = config.connectCode || config.targetPlayer || existingGame.player_tag;
     const cachedAnalysis = db
       .prepare(
         `
       SELECT id, game_id, analysis_text, model_used, created_at
       FROM coaching_analyses
-      WHERE game_id = ? AND model_used = ? AND scope = 'game' AND prompt_version = ?
+      WHERE game_id = ? AND model_used = ? AND scope = 'game' AND prompt_version = ? AND scope_identifier = ?
       ORDER BY created_at DESC
       LIMIT 1
     `,
       )
-      .get(existingGame.id, currentModelId, COACHING_PROMPT_VERSION) as AnalysisRow | undefined;
+      .get(existingGame.id, currentModelId, COACHING_PROMPT_VERSION, target.trim().toLowerCase()) as
+      | AnalysisRow
+      | undefined;
 
     if (cachedAnalysis) {
       // Cache hit — zero cost, return immediately
@@ -279,12 +287,12 @@ export async function processReplay(
 
     // ── 3. Game exists but no analysis — generate one ────────────────
 
-    const { analysisText } = await _generateAnalysis(filePath);
+    const { analysisText, targetPlayer } = await _generateAnalysis(filePath);
 
     db.prepare(
       `
-      INSERT INTO coaching_analyses (game_id, session_id, model_used, analysis_text, scope, prompt_version)
-      VALUES (?, ?, ?, ?, 'game', ?)
+      INSERT INTO coaching_analyses (game_id, session_id, model_used, analysis_text, scope, prompt_version,scope_identifier)
+      VALUES (?, ?, ?, ?, 'game', ?,?)
     `,
     ).run(
       existingGame.id,
@@ -292,6 +300,7 @@ export async function processReplay(
       getActiveModelId(loadConfig()),
       analysisText,
       COACHING_PROMPT_VERSION,
+      targetPlayer.trim().toLowerCase(),
     );
 
     return {
@@ -317,6 +326,7 @@ export async function processReplay(
 
     // Store character-specific signature stats
     const playerIdx = findPlayerIdx(gameResult.gameSummary, targetPlayer);
+    if (gameResult.frameEvents) persistFrameEvents(gameId, gameResult.frameEvents, playerIdx);
     const player = gameResult.gameSummary.players[playerIdx];
     if (player.signatureStats) {
       insertSignatureStats(gameId, JSON.stringify(player.signatureStats));
@@ -331,10 +341,17 @@ export async function processReplay(
     // Insert coaching analysis
     db.prepare(
       `
-      INSERT INTO coaching_analyses (game_id, session_id, model_used, analysis_text, scope, prompt_version)
-      VALUES (?, ?, ?, ?, 'game', ?)
+      INSERT INTO coaching_analyses (game_id, session_id, model_used, analysis_text, scope, prompt_version,scope_identifier)
+      VALUES (?, ?, ?, ?, 'game', ?,?)
     `,
-    ).run(gameId, sessionId, getActiveModelId(loadConfig()), text, COACHING_PROMPT_VERSION);
+    ).run(
+      gameId,
+      sessionId,
+      getActiveModelId(loadConfig()),
+      text,
+      COACHING_PROMPT_VERSION,
+      targetPlayer.trim().toLowerCase(),
+    );
 
     return gameId;
   });

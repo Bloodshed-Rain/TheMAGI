@@ -1,14 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { ArrowUp, ArrowUpRight, Minus, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
-import { Card } from "../components/ui/Card";
-import { EmptyState } from "../components/ui/EmptyState";
-
-interface Msg {
-  id: number;
-  role: "user" | "assistant";
-  content: string;
-  createdAt: string;
-}
+import { OracleIcon } from "../components/NavIcons";
+import { useOracleStore } from "../stores/useOracleStore";
 
 const STARTER_PROMPTS = [
   "Why am I losing to Fox lately?",
@@ -17,141 +11,149 @@ const STARTER_PROMPTS = [
   "How can I convert more openings?",
 ];
 
-export function Oracle({ refreshKey: _ }: { refreshKey: number }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [lastQuestion, setLastQuestion] = useState("");
-  const [dots, setDots] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
+function Message({ role, content }: { role: "user" | "assistant"; content: string }) {
+  return (
+    <article className={"oracle-message oracle-message-" + role} aria-label={role === "user" ? "You" : "Oracle"}>
+      {role === "assistant" && <OracleIcon size={24} />}
+      <div className="oracle-body">
+        <Markdown>{content}</Markdown>
+      </div>
+    </article>
+  );
+}
+
+export function Oracle({ onMinimize }: { onMinimize?: () => void }) {
+  const { messages, draft, setDraft, question, failedQuestion, phase, error, load, ask, clear } = useOracleStore();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const ready = phase === "ready";
+  const loading = phase === "initial" || phase === "loading";
 
   useEffect(() => {
-    window.clippi.oracleListMessages().then(setMsgs);
-  }, []);
+    void load();
+    input.current?.focus({ preventScroll: true });
+  }, [load]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs.length, loading]);
+    const el = scroll.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, phase]);
 
-  // Animate the "Thinking…" placeholder so the long wait doesn't look frozen.
-  useEffect(() => {
-    if (!loading) {
-      setDots("");
-      return;
-    }
-    const id = setInterval(() => {
-      setDots((d) => (d.length >= 3 ? "" : d + "."));
-    }, 400);
-    return () => clearInterval(id);
-  }, [loading]);
-
-  const ask = async (raw: string) => {
-    const text = raw.trim();
-    if (!text || loading) return;
-    setLoading(true);
-    setErr(null);
-    setLastQuestion(text);
-    try {
-      const { user, assistant } = await window.clippi.oracleAsk(text);
-      setMsgs((m) => [...m, user, assistant]);
-      setInput("");
-    } catch (e) {
-      // Preserve the typed question so it isn't lost on failure.
-      setInput(text);
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const submit = () => ask(input);
-
-  const clear = async () => {
-    if (!confirm("Clear Oracle conversation history?")) return;
-    await window.clippi.oracleClear();
-    setMsgs([]);
-  };
+  function submit(text: string) {
+    void ask(text);
+    input.current?.focus({ preventScroll: true });
+  }
 
   return (
-    <div style={{ height: "calc(100vh - 80px)", display: "flex", flexDirection: "column" }}>
-      <div className="page-header">
-        <div>
-          <h1>MAGI Oracle</h1>
-          <p>Ask about any game, session, or pattern</p>
-        </div>
-        {msgs.length > 0 && (
-          <button className="btn btn-ghost" onClick={clear}>
-            Clear history
+    <div className={onMinimize ? "oracle-chat" : "oracle-chat oracle-page"}>
+      <header className="oracle-header">
+        <OracleIcon size={30} />
+        <h2>MAGI Oracle</h2>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            className="oracle-tool"
+            aria-label="Clear Oracle history"
+            title="Clear history"
+            disabled={!ready}
+            onClick={() => {
+              if (confirm("Clear Oracle conversation history?")) void clear();
+            }}
+          >
+            <Trash2 size={16} />
           </button>
         )}
-      </div>
-      <Card style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12, overflow: "hidden" }}>
-        <div className="oracle-scroll">
-          {msgs.length === 0 && !loading ? (
-            <div style={{ flex: 1, display: "grid", placeContent: "center" }}>
-              <EmptyState
-                title="Ask the Oracle"
-                sub="Tap a starter question or type your own below."
-                chips={STARTER_PROMPTS.map((q) => ({ label: q, onClick: () => ask(q) }))}
-              />
-            </div>
-          ) : null}
-          {msgs.map((m) => (
-            <div key={m.id} className="oracle-row">
-              <div className={`oracle-avatar oracle-avatar-${m.role}`}>{m.role === "user" ? "Y" : "M"}</div>
-              <div className="oracle-body">
-                <Markdown>{m.content}</Markdown>
-              </div>
-            </div>
-          ))}
-          {loading && (
-            <div className="oracle-row">
-              <div className="oracle-avatar oracle-avatar-assistant">M</div>
-              <div className="oracle-body">
-                <em style={{ color: "var(--text-muted)" }}>Thinking{dots}</em>
-              </div>
-            </div>
-          )}
-          {err && (
-            <div className="oracle-row">
-              <div className="oracle-avatar oracle-avatar-assistant">M</div>
-              <div className="oracle-body">
-                <p style={{ color: "var(--loss)", margin: 0 }}>{err}</p>
-                {lastQuestion && (
-                  <button
-                    className="btn btn-ghost"
-                    onClick={() => ask(lastQuestion)}
-                    disabled={loading}
-                    style={{ marginTop: 8 }}
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          <div ref={endRef} />
-        </div>
-        <div className="oracle-input-row">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            placeholder="Ask about a game, matchup, or pattern…"
-            disabled={loading}
-            className="oracle-input"
-          />
-          <button className="btn btn-primary" onClick={submit} disabled={loading}>
-            Ask
+        {onMinimize && (
+          <button
+            type="button"
+            className="oracle-tool"
+            aria-label="Minimize Oracle"
+            title="Minimize (Esc)"
+            onClick={onMinimize}
+          >
+            <Minus size={19} />
           </button>
-        </div>
-      </Card>
+        )}
+      </header>
+      <div className="oracle-scroll" ref={scroll} role="log" aria-label="Oracle conversation">
+        {loading && <div className="spinner" />}
+        {messages.length === 0 && !question && ready && !error && (
+          <div className="oracle-welcome">
+            <OracleIcon size={58} />
+            <h3>Ask about your games</h3>
+            <p>Explore your replays, matchups and habits.</p>
+            <div className="oracle-starters">
+              {STARTER_PROMPTS.map((prompt) => (
+                <button type="button" key={prompt} disabled={!!draft.trim()} onClick={() => submit(prompt)}>
+                  {prompt}
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m) => (
+          <Message key={m.id} role={m.role} content={m.content} />
+        ))}
+        {question && (
+          <>
+            <Message role="user" content={question} />
+            <div role="status" className="oracle-thinking">
+              <OracleIcon size={24} />
+              Thinking…
+            </div>
+          </>
+        )}
+        {error && (
+          <div role="alert" className="oracle-error">
+            {error}
+            {failedQuestion === draft && (
+              <button className="btn" onClick={() => submit(draft)}>
+                Retry
+              </button>
+            )}
+            {phase === "unavailable" && (
+              <button className="btn" onClick={() => void load()}>
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <form
+        className="oracle-composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(draft);
+        }}
+      >
+        <textarea
+          aria-label="Ask Oracle"
+          ref={input}
+          className="oracle-input"
+          placeholder="Ask Oracle…"
+          rows={2}
+          maxLength={4000}
+          value={draft}
+          readOnly={phase === "asking"}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              if (ready) submit(draft);
+            }
+          }}
+        />
+        <button
+          type="submit"
+          className="oracle-submit"
+          disabled={!ready || !draft.trim()}
+          aria-label="Send question"
+          title="Send (Enter)"
+        >
+          <ArrowUp size={18} strokeWidth={2.4} />
+        </button>
+      </form>
     </div>
   );
 }

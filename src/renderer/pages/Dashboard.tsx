@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRecentGames, useOverallRecord } from "../hooks/queries";
+import { useGlobalStore } from "../stores/useGlobalStore";
 import { Card } from "../components/ui/Card";
 import { KPI } from "../components/ui/KPI";
 import { RecentHighlightList } from "../components/HighlightReel";
@@ -11,6 +12,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { CoachingCards } from "../components/CoachingCards";
 import { BestCharacterCard } from "../components/BestCharacterCard";
 import { CareerLeadCard, type CareerAnalysisState } from "../components/CareerLeadCard";
+import { TrainingFocus } from "../components/TrainingFocus";
 import { extractCareerLead, leadSectionsShown, withoutSections } from "../utils/careerLead";
 import { DASHBOARD_FORM_WINDOW, compareWindows, describeChange, type WindowComparison } from "../dashboardFigures";
 
@@ -43,9 +45,11 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
   const { data: games = [], isLoading, refetch } = useRecentGames(DASHBOARD_FORM_WINDOW * 2);
   const { data: record, refetch: refetchRecord } = useOverallRecord();
   const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState("");
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const analysisRef = useRef<HTMLDivElement | null>(null);
   const career = useCareerAnalysis(refreshKey);
+  const triggerRefresh = useGlobalStore((state) => state.triggerRefresh);
 
   useEffect(() => {
     refetch();
@@ -54,7 +58,7 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
 
   const handleImport = useCallback(async () => {
     const config = await window.clippi.loadConfig();
-    const tag = config?.connectCode || config?.targetPlayer;
+    const tag = config?.connectCode?.trim() || config?.targetPlayer?.trim();
     if (!tag) {
       navigate("/settings");
       return;
@@ -63,13 +67,19 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
     if (!folder) return;
     setImporting(true);
     try {
-      await window.clippi.importFolder(folder, tag);
-      refetch();
-      refetchRecord();
+      setImportNotice("");
+      const result = await window.clippi.importFolder(folder, tag);
+      if (result.errors) {
+        const reason = result.errorDetails?.[0]?.error || "Check Settings for details.";
+        setImportNotice(`${result.imported} imported. ${result.errors} failed. ${reason}`);
+      }
+      if (result.imported > 0) triggerRefresh();
+    } catch (error) {
+      setImportNotice(error instanceof Error ? error.message : String(error));
     } finally {
       setImporting(false);
     }
-  }, [navigate, refetch, refetchRecord]);
+  }, [navigate, triggerRefresh]);
 
   const allRecent = games as unknown as RecentGame[];
   const form = useMemo(() => {
@@ -113,6 +123,7 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
             <p>Loading your games</p>
           </div>
         </div>
+        {importNotice && <p role="status">{importNotice}</p>}
         <div className="dash-row">
           <div className="card dash-skeleton-card dash-row-main" aria-hidden="true">
             <span className="anim-shimmer skeleton-line" style={{ width: 120 }} />
@@ -139,7 +150,7 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
       <div className="dashboard-empty-wrap">
         <EmptyState
           title="No replays imported yet"
-          sub="Point MAGI at your Slippi folder to start tracking stats and coaching."
+          sub={importNotice || "Point MAGI at your Slippi folder to start tracking stats and coaching."}
           cta={{ label: "Import Replays", onClick: handleImport }}
         />
       </div>
@@ -182,6 +193,7 @@ export function Dashboard({ refreshKey }: { refreshKey: number }) {
         <BestCharacterCard refreshKey={refreshKey} />
       </div>
 
+      <TrainingFocus compact refreshKey={refreshKey + "-" + career.loading} />
       {(analysisOpen || career.streaming) && career.text && (
         <div ref={analysisRef} className="dash-analysis-anchor">
           <Card className="clippi-card dash-analysis">
@@ -377,7 +389,15 @@ function useCareerAnalysis(refreshKey: number): CareerAnalysisState {
     try {
       setResult(await window.clippi.analyzeCareer(force, streamId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = (err instanceof Error ? err.message : String(err)).replace(
+        /^Error invoking remote method 'analyze:career':\s*(?:Error:\s*)?/,
+        "",
+      );
+      setError(
+        message === "fetch failed"
+          ? "MAGI could not reach your AI provider. Check your connection and try again."
+          : message,
+      );
     } finally {
       removeListener();
       setStreamText("");

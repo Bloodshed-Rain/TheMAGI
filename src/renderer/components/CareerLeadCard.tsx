@@ -56,7 +56,7 @@ export function CareerLeadCard({
   const otherSections = lead
     ? lead.sectionCount - leadSectionsShown(lead, tiles.length).length
     : (fallback?.otherSections ?? 0);
-  const showProgress = !!ready && !error && (!!progressText || !!progress);
+  const showProgress = !!ready && (!!progressText || !!progress);
 
   return (
     <Card tone="chrome-plate" className="dash-row-main dash-career" aria-labelledby="dash-career-heading">
@@ -71,12 +71,13 @@ export function CareerLeadCard({
         </div>
         {ready && (
           <span className="dash-meta">
-            From all {ready.gamesAnalyzed.toLocaleString("en-US")} games · written {ready.createdAt.slice(0, 10)}
+            {ready.gamesAnalyzed.toLocaleString("en-US")} of {ready.gamesNow.toLocaleString("en-US")} games · written{" "}
+            {ready.createdAt.slice(0, 10)}
           </span>
         )}
       </div>
 
-      {insufficient && (
+      {insufficient && !error && !loading && (
         <div className="dash-career-section">
           <h3 className="dash-career-lede">Your story starts here</h3>
           <p className="dash-career-text">
@@ -96,18 +97,20 @@ export function CareerLeadCard({
       )}
 
       {error && !loading && (
-        <div className="dash-career-section">
-          <h3 className="dash-career-lede">The analysis could not be written</h3>
+        <div className="dash-career-section" role="alert">
+          <h3 className="dash-career-lede">
+            {ready ? "Refresh failed. Your previous analysis is shown below." : "The analysis could not be written"}
+          </h3>
           <p className="dash-career-text dash-career-error">{error}</p>
           <div>
-            <button className="btn" type="button" onClick={() => run(false)}>
-              Try again
+            <button className="btn" type="button" onClick={() => run(true)}>
+              {ready ? "Retry refresh" : "Try again"}
             </button>
           </div>
         </div>
       )}
 
-      {ready && !error && lead && lead.strengths.length > 0 && (
+      {ready && lead && lead.strengths.length > 0 && (
         <section className="dash-career-section" aria-labelledby="dash-career-strengths-heading">
           <div className="dash-career-subhead">
             <h3 id="dash-career-strengths-heading">What wins you games</h3>
@@ -130,7 +133,7 @@ export function CareerLeadCard({
         </section>
       )}
 
-      {ready && !error && !lead && fallback && (
+      {ready && !lead && fallback && (
         <div className="dash-career-section">
           <h3 className="dash-career-lede">{fallback.heading}</h3>
           <div className="dash-career-text">
@@ -192,7 +195,7 @@ export function CareerLeadCard({
         </section>
       )}
 
-      {ready && !error && (
+      {ready && (
         <div className="dash-career-foot">
           <div className="dash-career-actions">
             <button
@@ -206,7 +209,7 @@ export function CareerLeadCard({
             <button className="btn btn-ghost" type="button" onClick={onPractice}>
               Practice plan
             </button>
-            {newGames > 0 && !loading && (
+            {newGames > 0 && !loading && !error && (
               <button className="btn btn-ghost" type="button" onClick={() => run(true)}>
                 Refresh with {newGames} new {newGames === 1 ? "game" : "games"}
               </button>

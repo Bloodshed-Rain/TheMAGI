@@ -1,3 +1,4 @@
+import { isRoyCounterHit } from "./royCounter";
 import { isKenCombo } from "./kenCombo";
 
 export interface TechniqueMove {
@@ -241,7 +242,10 @@ const MATCHERS: Record<string, Matcher> = {
   headbuttCount: hits(SIDE_B),
   eggThrowCount: hits(UP_B),
   bombCount: hits(DOWN_B),
-  counterCount: hits(DOWN_B),
+  counterCount: (moves) => {
+    const index = moves.findIndex((m) => isRoyCounterHit(m));
+    return index < 0 ? null : [index, index];
+  },
 };
 
 /** True when a stored conversion's move list is enough to cut a clip for this stat. */
@@ -250,7 +254,7 @@ export function hasTechniqueMatcher(key: string): boolean {
 }
 
 /** Match only actions the stored move sequence can establish. */
-export function techniqueActionRange(
+export function techniqueActionFrames(
   key: string,
   moves: TechniqueMove[],
   didKill: boolean,
@@ -268,7 +272,21 @@ export function techniqueActionRange(
   const span = MATCHERS[key]!(moves, didKill, options);
   if (!span) return null;
   return {
-    startFrame: Math.max(0, moves[span[0]]!.frame - LEAD_IN_FRAMES),
-    endFrame: moves[span[1]]!.frame + TAIL_FRAMES,
+    startFrame: moves[span[0]]!.frame,
+    endFrame: moves[span[1]]!.frame,
+  };
+}
+
+export function techniqueActionRange(
+  key: string,
+  moves: TechniqueMove[],
+  didKill: boolean,
+  options: TechniqueClipOptions = {},
+): TechniqueClipRange | null {
+  const frames = techniqueActionFrames(key, moves, didKill, options);
+  if (!frames) return null;
+  return {
+    startFrame: Math.max(0, frames.startFrame - LEAD_IN_FRAMES),
+    endFrame: frames.endFrame + TAIL_FRAMES,
   };
 }

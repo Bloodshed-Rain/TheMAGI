@@ -1,0 +1,336 @@
+.oracle-floating {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: var(--z-popover);
+}
+.oracle-mark {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.oracle-orbit {
+  transform-origin: center;
+  opacity: 0.72;
+  transition:
+    transform 360ms ease,
+    opacity 200ms;
+}
+.oracle-launcher {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  color: var(--text);
+  background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.22), transparent 65%), var(--surface-1);
+  border: 1px solid rgba(var(--accent-rgb), 0.5);
+  box-shadow:
+    inset 0 1px 3px rgba(var(--accent-rgb), 0.28),
+    0 6px 24px #0004;
+  transition:
+    box-shadow 160ms,
+    border-color 160ms;
+}
+.oracle-launcher:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 22px rgba(var(--accent-rgb), 0.22),
+    inset 0 0 15px rgba(var(--accent-rgb), 0.18);
+}
+.oracle-launcher:is(:hover, :focus-visible) .oracle-orbit {
+  opacity: 1;
+  transform: rotate(90deg);
+}
+.oracle-launcher[data-unread="true"]::after {
+  content: "";
+  position: absolute;
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-1);
+  background: var(--win);
+  right: 1px;
+  top: 1px;
+}
+.oracle-toolbar {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+.oracle-hint {
+  position: absolute;
+  pointer-events: none;
+  right: calc(100% + 10px);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  white-space: nowrap;
+  border-radius: 9px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-muted);
+  padding: 9px 12px;
+  box-shadow: var(--shadow-md);
+  font: 600 13px var(--font-sans);
+  opacity: 0;
+  transform: translateX(5px);
+  transition:
+    opacity 140ms,
+    transform 140ms;
+}
+.oracle-hint kbd {
+  color: var(--text-muted);
+  font: 11px var(--font-mono);
+}
+.oracle-launcher:is(:hover, :focus-visible) .oracle-hint {
+  opacity: 1;
+  transform: translateX(0);
+}
+.oracle-dock {
+  width: min(418px, calc(100vw - 32px));
+  height: min(654px, calc(100dvh - 44px));
+  border: 1px solid var(--border-muted);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--surface-1);
+  box-shadow: var(--shadow-lg);
+}
+body[data-theme="liquid"] .oracle-dock {
+  background: linear-gradient(155deg, #ffffff0d, transparent 40%), rgba(17, 20, 28, 0.94);
+  backdrop-filter: blur(26px) saturate(1.4);
+}
+.oracle-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--text);
+}
+.oracle-page {
+  max-width: 860px;
+  margin: 0 auto;
+  height: calc(100dvh - 100px);
+}
+.oracle-header {
+  display: flex;
+  align-items: center;
+  padding: 14px 16px;
+  gap: 9px;
+  border-bottom: 1px solid var(--border);
+}
+.oracle-header h2 {
+  font: 650 17px var(--font-display);
+  letter-spacing: 0.02em;
+  margin: 0 auto 0 0;
+  color: var(--text);
+}
+.oracle-tool,
+.oracle-submit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  border: none;
+  background: transparent;
+}
+.oracle-tool:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.oracle-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.oracle-scroll > * {
+  flex-shrink: 0;
+}
+.oracle-welcome {
+  margin: auto;
+  text-align: center;
+  width: min(100%, 390px);
+}
+.oracle-welcome .oracle-mark {
+  filter: drop-shadow(0 0 15px rgba(var(--accent-rgb), 0.28));
+}
+.oracle-welcome h3 {
+  font: 600 22px var(--font-display);
+  margin: 10px 0 4px;
+}
+.oracle-welcome p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.oracle-starters {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+.oracle-starters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 11px 13px;
+  gap: 8px;
+  color: var(--text-secondary);
+  font: 13px var(--font-sans);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  cursor: pointer;
+}
+.oracle-starters button:hover:enabled {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.oracle-message,
+.oracle-thinking {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+}
+.oracle-thinking {
+  align-items: center;
+  color: var(--text-muted);
+}
+.oracle-message-user {
+  margin-left: auto;
+  max-width: 90%;
+  border-radius: 14px 14px 3px 14px;
+  background: var(--accent-muted);
+  padding: 10px 14px;
+}
+.oracle-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font: 14px/1.6 var(--font-sans);
+}
+.oracle-body > * + * {
+  margin-top: 10px;
+}
+.oracle-body :is(ul, ol) {
+  padding-left: 1.35em;
+}
+.oracle-body :is(pre, code) {
+  white-space: pre-wrap;
+}
+.oracle-body :is(h1, h2, h3, h4) {
+  font-size: 15px;
+  color: var(--text);
+}
+.oracle-message-user .oracle-body {
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.oracle-composer {
+  position: relative;
+  margin: 0 14px 14px;
+}
+.oracle-composer .oracle-input {
+  display: block;
+  width: 100%;
+  font: 14px/1.55 var(--font-sans);
+  padding: 13px 56px 13px 14px;
+  resize: none;
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface-2);
+}
+.oracle-submit {
+  position: absolute;
+  bottom: 11px;
+  right: 11px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.oracle-submit:disabled,
+.oracle-starters button:disabled,
+.oracle-tool:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.oracle-error {
+  color: var(--loss);
+  overflow-wrap: anywhere;
+}
+.oracle-error button {
+  display: block;
+  margin-top: 10px;
+}
+
+/* Native Dolphin surfaces sit above the DOM. Keep chat in the free column. */
+#root:has(.game-theater) .oracle-dock.oracle-floating {
+  width: min(418px, calc(38vw - 36px));
+  right: 18px;
+}
+@media (max-width: 1100px) {
+  #root:has(.oracle-dock.oracle-floating) .game-theater {
+    grid-template-columns: minmax(0, 1fr) 38vw;
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+#root:has(.replay-player-backdrop) .oracle-floating {
+  left: 16px;
+  right: auto;
+  z-index: calc(var(--z-player) + 1);
+}
+#root:has(.replay-player-backdrop) .oracle-hint {
+  left: calc(100% + 10px);
+  right: auto;
+}
+#root:has(.replay-player-backdrop) .oracle-dock.oracle-floating {
+  width: min(418px, calc(42vw - 32px));
+}
+#root:has(.oracle-dock) .replay-player-backdrop {
+  width: min(880px, 58vw);
+}
+.play-workspace.has-oracle {
+  grid-template-columns: var(--play-left) minmax(0, 1fr) clamp(324px, 30vw, 420px);
+}
+.play-workspace .oracle-play-dock {
+  grid-column: 3;
+  grid-row: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (max-width: 1150px) {
+  .play-workspace.has-oracle {
+    grid-template-columns: 0 minmax(0, 1fr) 340px;
+  }
+  .play-workspace.has-oracle .play-sidebar-left {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oracle-dock.oracle-floating {
+    animation: oracle-enter 170ms ease-out;
+  }
+  .oracle-thinking .oracle-orbit,
+  .oracle-launcher[data-busy="true"] .oracle-orbit {
+    animation: oracle-turn 3s linear infinite;
+  }
+}
+@keyframes oracle-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes oracle-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}

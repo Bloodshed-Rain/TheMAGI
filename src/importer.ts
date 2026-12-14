@@ -5,7 +5,7 @@ import path from "path";
 import {
   findPlayerIdx,
   classifyGameResult,
-  computeAdaptationSignals,
+  attachAdaptationSignals,
   assembleUserPrompt,
   SYSTEM_PROMPT,
   COACHING_PROMPT_VERSION,
@@ -13,9 +13,11 @@ import {
   type GameSummary,
   type GameFrameEvents,
 } from "./pipeline";
-import { callLLM, getActiveModelId, type LLMConfig } from "./llm";
+import { getActiveModelId, type LLMConfig } from "./llm";
+import { gameStudy, matchupMemory, writeCoaching } from "./investigativeCoaching";
 import { loadConfig } from "./config";
 import { parsePool } from "./parsePool";
+import { checkReplayLength } from "./replayRecording";
 
 import {
   getDb,
@@ -38,6 +40,7 @@ import {
 } from "./db";
 import { FRAME_EVENTS_VERSION } from "./pipeline/frameEvents";
 import { buildCoachingContext } from "./coachingContext";
+import { saveStudyMovement } from "./coachingArchive";
 
 // ── File hashing ─────────────────────────────────────────────────────
 
@@ -45,8 +48,19 @@ async function hashFile(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash("sha256");
     const stream = fs.createReadStream(filePath);
-    stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("end", () => resolve(hash.digest("hex")));
+    let header = Buffer.alloc(0);
+    stream.on("data", (chunk) => {
+      if (header.length < 15) header = Buffer.concat([header, Buffer.from(chunk).subarray(0, 15 - header.length)]);
+      hash.update(chunk);
+    });
+    stream.on("end", () => {
+      try {
+        checkReplayLength(header, stream.bytesRead);
+        resolve(hash.digest("hex"));
+      } catch (error) {
+        reject(error);
+      }
+    });
     stream.on("error", (err) => reject(err));
   });
 }
@@ -187,6 +201,7 @@ export function persistFrameEvents(gameId: number, frameEvents: GameFrameEvents,
     })),
   );
 
+  saveStudyMovement(getDb(), gameId, frameEvents, playerIdx);
   setGameEventsVersion(gameId, FRAME_EVENTS_VERSION);
 }
 
@@ -251,14 +266,7 @@ async function importReplayInner(
   const gameResult = await parsePool.parse(absolutePath, gameNumber);
   const { gameSummary, derivedInsights, startAt } = gameResult;
 
-  // Resolve target player — use the explicit target, only guess if nothing provided
-  let targetTag = targetPlayer ?? "";
-  if (!targetTag) {
-    console.warn(`[importReplay] No target player for ${path.basename(absolutePath)} — guessing from replay`);
-    targetTag = gameSummary.players.find((p) => p.tag.toLowerCase() !== "unknown")?.tag ?? gameSummary.players[0].tag;
-  }
-
-  const playerIdx = findPlayerIdx(gameSummary, targetTag);
+  const playerIdx = findPlayerIdx(gameSummary, targetPlayer ?? "");
   const opponentIdx = playerIdx === 0 ? 1 : 0;
 
   const player = gameSummary.players[playerIdx];
@@ -526,9 +534,10 @@ export async function importReplays(
       chunk.map(async (item) => {
         try {
           const result = await parsePool.parse(item.filePath, item.gameNumber);
-          return { success: true, item, result };
+          const playerIdx = findPlayerIdx(result.gameSummary, targetPlayer ?? "");
+          return { success: true as const, item, result, playerIdx };
         } catch (err) {
-          return { success: false, item, error: err };
+          return { success: false as const, item, error: err };
         }
       }),
     );
@@ -541,13 +550,7 @@ export async function importReplays(
         const gameResult = res.result!;
         const { gameSummary, derivedInsights, startAt } = gameResult;
 
-        let targetTag = targetPlayer ?? "";
-        if (!targetTag) {
-          targetTag =
-            gameSummary.players.find((p) => p.tag.toLowerCase() !== "unknown")?.tag ?? gameSummary.players[0].tag;
-        }
-
-        const playerIdx = findPlayerIdx(gameSummary, targetTag);
+        const { playerIdx } = res;
         const opponentIdx = playerIdx === 0 ? 1 : 0;
         const player = gameSummary.players[playerIdx];
         const opponent = gameSummary.players[opponentIdx];
@@ -754,21 +757,8 @@ export async function importAndAnalyze(
     return { batchResult, analysis: null };
   }
 
-  const firstGame = gameResults[0]!.gameSummary;
-  const targetTag =
-    targetPlayer ?? firstGame.players.find((p) => p.tag.toLowerCase() !== "unknown")?.tag ?? firstGame.players[0].tag;
-
-  if (gameResults.length >= 2) {
-    const p0Tag = firstGame.players[0].tag;
-    const p1Tag = firstGame.players[1].tag;
-    const p0Signals = computeAdaptationSignals(gameResults, p0Tag);
-    const p1Signals = computeAdaptationSignals(gameResults, p1Tag);
-    const lastResult = gameResults[gameResults.length - 1]!;
-    const lastP0Idx = findPlayerIdx(lastResult.gameSummary, p0Tag);
-    const lastP1Idx = findPlayerIdx(lastResult.gameSummary, p1Tag);
-    lastResult.derivedInsights[lastP0Idx].adaptationSignals = p0Signals;
-    lastResult.derivedInsights[lastP1Idx].adaptationSignals = p1Signals;
-  }
+  const targetTag = targetPlayer ?? "";
+  attachAdaptationSignals(gameResults, targetTag);
 
   const excludeGameIds = filesToAnalyze.map((f) => f.gameId).filter((id): id is number => id != null);
   const { background, patterns } = buildCoachingContext(gameResults, targetTag, excludeGameIds);
@@ -781,11 +771,16 @@ export async function importAndAnalyze(
     localEndpoint: userCfg.localEndpoint,
     azureEndpoint: userCfg.azureEndpoint,
   };
-  const analysis = await callLLM({
-    systemPrompt: SYSTEM_PROMPT,
-    userPrompt,
-    config: llmConfig,
-  });
+  const analysis = await writeCoaching(
+    {
+      systemPrompt: SYSTEM_PROMPT,
+      userPrompt,
+      config: llmConfig,
+    },
+    gameStudy(gameResults, targetTag, getDb()),
+    undefined,
+    matchupMemory(getDb(), gameResults, targetTag),
+  );
 
   if (batchResult.sessionId) {
     insertCoachingAnalysis(
@@ -793,8 +788,8 @@ export async function importAndAnalyze(
       batchResult.sessionId,
       llmConfig.modelId ?? "unknown",
       analysis,
-      undefined,
-      undefined,
+      "session",
+      JSON.stringify([targetTag.trim().toLowerCase(), excludeGameIds]),
       undefined,
       COACHING_PROMPT_VERSION,
     );

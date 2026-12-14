@@ -3,7 +3,7 @@
 // (cache scope) and the renderer (rendering), so both agree on one format.
 
 /** coaching_analyses.scope for stored reads. Bump the suffix when the format below changes. */
-export const CHARACTER_READ_CACHE_SCOPE = "character-read-v3";
+export const CHARACTER_READ_CACHE_SCOPE = "character-read-v5";
 
 /** The character page's sections, in page order. `id` is what the model writes in [brackets]. */
 export const CHARACTER_SECTIONS = [

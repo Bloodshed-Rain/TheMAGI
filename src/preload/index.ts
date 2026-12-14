@@ -103,6 +103,8 @@ const api = {
   analyzeCareer: (force?: boolean, streamId?: string): Promise<CareerAnalysisResult> =>
     ipcRenderer.invoke("analyze:career", force, streamId),
   analyzeSession: (date: string, force?: boolean) => ipcRenderer.invoke("llm:analyzeSession", date, force),
+  coachingTraining: (action?: import("../coachingDevelopment").DevelopmentAction) =>
+    ipcRenderer.invoke("coaching:training", action),
   generatePracticePlan: (weaknessSummary: string) => ipcRenderer.invoke("llm:generatePracticePlan", weaknessSummary),
   listPracticePlans: () => ipcRenderer.invoke("llm:listPracticePlans"),
   setDrillCompletion: (drillId: number, completed: boolean) =>

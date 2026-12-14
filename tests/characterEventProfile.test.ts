@@ -98,6 +98,10 @@ import {
   insertGame,
   insertGameStats,
   insertConversionEvents,
+  insertSignatureStats,
+  insertHighlights,
+  getLibraryGames,
+  getCharacterTechniqueExamples,
   insertStockDeaths,
   insertThrowDIRows,
   insertRecoverySpans,
@@ -1147,5 +1151,78 @@ describe("db.ts row-order contract (source guard)", () => {
     expect(sortKeys("COALESCE(g.played_at, '') DESC, g.id DESC")).toHaveLength(2);
     expect(SINGLE_KEY_ALLOWED.has("count DESC")).toBe(false);
     expect(SINGLE_KEY_ALLOWED.has("g.played_at DESC")).toBe(false);
+  });
+});
+
+describe("Library highlight indexing", () => {
+  it("upgrades saved conversions once, scopes filters to the player and paginates games, not hits", () => {
+    const falco = seedGame({ playerCharacter: "Falco", opponentTag: "DamageTest" });
+    seedStats(falco);
+    insertConversionEvents(falco, [
+      mkConversion({ startFrame: 100, damage: 79.59 }),
+      mkConversion({ startFrame: 600, damage: 80 }),
+    ]);
+    const base = {
+      character: "Falco",
+      victim: "Marth",
+      stockNumber: 1,
+      damage: 80,
+      startPercent: 0,
+      didKill: false,
+      description: "",
+      moves: ["dair", "down b", "dair"],
+    };
+    insertHighlights(falco, [
+      { ...base, type: "high-damage", label: "Huge Conversion", startFrame: 100, timestamp: "0:02" },
+      { ...base, type: "pillar-combo", label: "Pillar Combo", startFrame: 600, timestamp: "0:10" },
+    ]);
+    const movesJson = JSON.stringify([
+      { moveId: 21, frame: 630, damage: 10 },
+      { moveId: 21, frame: 700, damage: 12 },
+    ]);
+    for (const character of ["Roy", "Roy", "Fox"]) {
+      const id = seedGame({ playerCharacter: character, opponentTag: "LibraryTest", opponentCharacter: "Roy" });
+      seedStats(id);
+      insertSignatureStats(
+        id,
+        JSON.stringify({ character, ...(character === "Roy" ? { counterCount: 2, chainGrabs: 1 } : {}) }),
+      );
+      insertConversionEvents(id, [
+        mkConversion({ movesJson, didKill: true }),
+        mkConversion({ movesJson, attackerIsPlayer: false }),
+        mkConversion({ movesJson: "invalid" }),
+      ]);
+    }
+    getDb().exec("UPDATE schema_version SET version = 18");
+    closeDb();
+    const big = getLibraryGames({ highlight: "high-damage", search: "DamageTest" });
+    expect(big.games[0]!.searchMatches).toMatchObject([{ type: "high-damage", startFrame: 600 }]);
+    expect(getLibraryGames({ highlight: "pillar-combo", search: "DamageTest" }).total).toBe(1);
+    const filter = {
+      highlight: "roy-counter",
+      search: "LibraryTest",
+      stage: "Battlefield",
+      char: "Roy",
+      result: "win",
+      limit: 1,
+    };
+    const first = getLibraryGames(filter);
+    expect(first).toMatchObject({ total: 2, wins: 2, losses: 0 });
+    expect(first.games).toHaveLength(1);
+    expect(first.games[0]!.searchMatches).toMatchObject([
+      { type: "roy-counter", startFrame: 630, didKill: false },
+      { type: "roy-counter", startFrame: 700, didKill: true },
+    ]);
+    expect(getLibraryGames({ ...filter, offset: 1 }).games[0]!.id).not.toBe(first.games[0]!.id);
+    expect(getLibraryGames({ ...filter, playerCharacter: "Fox" }).total).toBe(0);
+    expect(getLibraryGames({ ...filter, result: "loss" }).total).toBe(0);
+    expect(getLibraryGames({ ...filter, highlight: "Roy/chainGrabs" }).games[0]).toMatchObject({
+      searchMatches: [],
+      searchTechniqueMatch: true,
+    });
+    expect(() => getLibraryGames({ highlight: "unknown" })).toThrow(/highlight filter/);
+    closeDb();
+    expect(getLibraryGames(filter).games[0]!.searchMatches).toHaveLength(2);
+    expect(getCharacterTechniqueExamples("Roy", "counterCount")[0]!.moments).toHaveLength(2);
   });
 });

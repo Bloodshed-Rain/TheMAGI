@@ -15,6 +15,7 @@ import { buildReplayReviewClip, type ReplayReviewMarker, type ReplaySeekRequest 
 import { timestampToFrame } from "../utils/timestampLinks";
 
 interface CoachingEntry {
+  currentPlayerReport: number;
   id: number;
   modelUsed: string;
   analysisText: string;
@@ -57,7 +58,11 @@ export function GameTheater() {
 
   // Set when arriving from a highlight click elsewhere in the app — the embed
   // opens directly at that moment.
-  const initialSeekFrame = (location.state as { seekFrame?: number } | null)?.seekFrame;
+  const linkedFrame = new URLSearchParams(location.search).get("frame");
+  const initialSeekFrame =
+    linkedFrame && /^-?\d{1,9}$/.test(linkedFrame)
+      ? Number(linkedFrame)
+      : (location.state as { seekFrame?: number } | null)?.seekFrame;
 
   const closeGlobalPlayer = useReplayPlayerStore((s) => s.closePlayer);
 
@@ -155,7 +160,7 @@ export function GameTheater() {
 
   const preloadedCoaching = useMemo(() => {
     if (!game?.coachingAnalyses?.length) return undefined;
-    const gameScope = game.coachingAnalyses.find((a) => a.scope === "game");
+    const gameScope = game.coachingAnalyses.find((a) => a.scope === "game" && a.currentPlayerReport);
     return gameScope?.analysisText;
   }, [game]);
 

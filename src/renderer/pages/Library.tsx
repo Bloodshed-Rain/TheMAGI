@@ -1,5 +1,6 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useDeferredValue, useEffect, useMemo } from "react";
+import { FILTER_CHARACTERS, GAME_RESULT_TYPES, HIGHLIGHT_FILTERS, HIGHLIGHT_GROUPS } from "../../highlightFilters";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLibraryGames } from "../hooks/queries";
 import { Card } from "../components/ui/Card";
 import { DataTable } from "../components/ui/DataTable";
@@ -11,32 +12,45 @@ import { LibraryFilters, LibraryGame } from "./library/filter";
 
 const RESULTS: Array<LibraryFilters["result"]> = ["all", "win", "loss"];
 const PAGE_SIZE = 100;
-const EVENT_SEARCH_SUGGESTIONS = ["Zero-to-Death", "Ken Combo", "Waveshine", "Stomp Knee", "Rest Kill"];
 
 export function Library({ refreshKey: _ }: { refreshKey: number }) {
   const navigate = useNavigate();
 
-  const [search, setSearch] = useState("");
-  const [char, setChar] = useState<LibraryFilters["char"]>("all");
-  const [stage, setStage] = useState<LibraryFilters["stage"]>("all");
-  const [result, setResult] = useState<LibraryFilters["result"]>("all");
-  const [page, setPage] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const search = params.get("search") ?? "";
+  const char = params.get("char") ?? "all";
+  const stage = params.get("stage") ?? "all";
+  const result = params.get("result") ?? "all";
+  const playerCharacter = params.get("player") ?? "all";
+  const selectedId = params.get("highlight");
+  const selected = HIGHLIGHT_FILTERS.find((option) => option.id === selectedId);
+  const highlight = selected?.id ?? "all";
+  const page = Math.max(0, Number.parseInt(params.get("page") ?? "0", 10) || 0);
   const deferredSearch = useDeferredValue(search);
 
-  useEffect(() => {
-    setPage(0);
-  }, [deferredSearch, char, stage, result]);
+  function changeFilter(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value && value !== "all") next.set(key, value);
+    else next.delete(key);
+    if (key !== "page") next.delete("page");
+    if (key === "player" && value !== "all" && selected?.character && selected.character !== value) {
+      next.delete("highlight");
+    }
+    setParams(next, { replace: true });
+  }
 
   const filters = useMemo(
     () => ({
       search: deferredSearch,
+      highlight,
+      playerCharacter,
       char,
       stage,
       result,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     }),
-    [deferredSearch, char, stage, result, page],
+    [deferredSearch, highlight, playerCharacter, char, stage, result, page],
   );
 
   const { data, isLoading, isError, refetch, isFetching } = useLibraryGames(filters);
@@ -46,24 +60,25 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageStart = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const pageEnd = page * PAGE_SIZE + games.length;
-  const showingSearchMatches = deferredSearch.trim() !== "";
+  const showingSearchMatches = deferredSearch.trim() !== "" || !!selected;
   const columnCount = showingSearchMatches ? 10 : 9;
 
   useEffect(() => {
-    if (page > 0 && page >= pageCount) {
-      setPage(pageCount - 1);
+    if (!isFetching && data && page >= pageCount) {
+      const next = new URLSearchParams(params);
+      next.set("page", String(pageCount - 1));
+      setParams(next, { replace: true });
     }
-  }, [page, pageCount]);
+  }, [isFetching, data, page, pageCount, params, setParams]);
 
-  const filtersActive = search.trim() !== "" || char !== "all" || stage !== "all" || result !== "all";
-
-  const clearFilters = () => {
-    setSearch("");
-    setChar("all");
-    setStage("all");
-    setResult("all");
-    setPage(0);
-  };
+  const filtersActive =
+    !!selected ||
+    playerCharacter !== "all" ||
+    search.trim() !== "" ||
+    char !== "all" ||
+    stage !== "all" ||
+    result !== "all";
+  const clearFilters = () => setParams({}, { replace: true });
 
   return (
     <div>
@@ -128,17 +143,64 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
             <div className="tweaks-label">Search games & moments</div>
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => changeFilter("search", e.target.value)}
               placeholder="Zero-to-death, Ken combo, ZAIN…"
               className="library-filter-input"
               aria-label="Search games by opponent, character, stage, move, or detected moment"
             />
           </div>
           <div>
-            <div className="tweaks-label">Matchup</div>
+            <div className="tweaks-label">Your character</div>
+            <select
+              className="library-filter-input"
+              aria-label="Your character"
+              value={playerCharacter}
+              onChange={(e) => changeFilter("player", e.target.value)}
+            >
+              <option value="all">All characters</option>
+              {FILTER_CHARACTERS.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="tweaks-label">Highlight or technique</div>
+            <select
+              className="library-filter-input"
+              aria-label="Highlight or technique"
+              value={highlight}
+              onChange={(e) => changeFilter("highlight", e.target.value)}
+            >
+              <option value="all">All highlights &amp; techniques</option>
+              {HIGHLIGHT_GROUPS.map((group) => {
+                const options = HIGHLIGHT_FILTERS.filter(
+                  (item) =>
+                    item.group === group &&
+                    (!item.character || playerCharacter === "all" || item.character === playerCharacter),
+                );
+                if (!options.length) return null;
+                return (
+                  <optgroup key={group} label={group}>
+                    {options.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.character && playerCharacter === "all" && !item.label.startsWith(item.character)
+                          ? item.character + " · "
+                          : ""}
+                        {item.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </select>
+          </div>
+          <div>
+            <div className="tweaks-label">Opponent character</div>
             <select
               value={char}
-              onChange={(e) => setChar(e.target.value as LibraryFilters["char"])}
+              onChange={(e) => changeFilter("char", e.target.value)}
               className="library-filter-input"
             >
               <option value="all">All characters</option>
@@ -153,7 +215,7 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
             <div className="tweaks-label">Stage</div>
             <select
               value={stage}
-              onChange={(e) => setStage(e.target.value as LibraryFilters["stage"])}
+              onChange={(e) => changeFilter("stage", e.target.value)}
               className="library-filter-input"
             >
               <option value="all">All stages</option>
@@ -168,24 +230,11 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
             <div className="tweaks-label">Result</div>
             <PillRow>
               {RESULTS.map((r) => (
-                <Pill key={r} active={result === r} onClick={() => setResult(r)}>
+                <Pill key={r} active={result === r} onClick={() => changeFilter("result", r)}>
                   {r}
                 </Pill>
               ))}
             </PillRow>
-          </div>
-          <div className="library-search-suggestions">
-            <span>Try:</span>
-            {EVENT_SEARCH_SUGGESTIONS.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                className="library-search-suggestion"
-                onClick={() => setSearch(suggestion)}
-              >
-                {suggestion}
-              </button>
-            ))}
           </div>
         </div>
       </Card>
@@ -199,7 +248,7 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
             <button
               className="btn btn-ghost"
               disabled={page === 0 || isFetching}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              onClick={() => changeFilter("page", String(page - 1))}
             >
               Previous
             </button>
@@ -209,7 +258,7 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
             <button
               className="btn btn-ghost"
               disabled={page + 1 >= pageCount || isFetching}
-              onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+              onClick={() => changeFilter("page", String(page + 1))}
             >
               Next
             </button>
@@ -300,7 +349,7 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
                       <td>
                         {matches.length > 0 ? (
                           <div className="library-search-matches">
-                            {matches.slice(0, 2).map((match) => (
+                            {matches.map((match) => (
                               <button
                                 key={match.id}
                                 type="button"
@@ -308,21 +357,24 @@ export function Library({ refreshKey: _ }: { refreshKey: number }) {
                                 title={`${match.label} — ${match.description}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  navigate(`/game/${g.id}`, { state: { seekFrame: match.startFrame } });
+                                  navigate(`/game/${g.id}`, {
+                                    state: GAME_RESULT_TYPES.has(match.type) ? null : { seekFrame: match.startFrame },
+                                  });
                                 }}
                                 onKeyDown={(event) => event.stopPropagation()}
                               >
                                 <span>{match.label}</span>
-                                <span className="mono">{match.timestamp}</span>
+                                {!GAME_RESULT_TYPES.has(match.type) && <span className="mono">{match.timestamp}</span>}
                               </button>
                             ))}
-                            {matches.length > 2 && (
-                              <span className="library-search-match-more">+{matches.length - 2}</span>
-                            )}
                           </div>
                         ) : (
                           <span className="library-search-game-match">
-                            {g.searchTechniqueMatch ? "Technique detected" : "Game details"}
+                            {g.searchTechniqueMatch
+                              ? selected
+                                ? "Game stat · " + selected.label
+                                : "Technique detected"
+                              : "Game details"}
                           </span>
                         )}
                       </td>

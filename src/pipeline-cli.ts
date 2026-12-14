@@ -1,13 +1,7 @@
 // CLI entry point for the analysis pipeline.
 // Usage: npx tsx src/pipeline-cli.ts <file.slp> [--target player] [--json]
 
-import {
-  processGame,
-  computeAdaptationSignals,
-  findPlayerIdx,
-  assembleUserPrompt,
-  SYSTEM_PROMPT,
-} from "./pipeline/index.js";
+import { processGame, attachAdaptationSignals, assembleUserPrompt, SYSTEM_PROMPT } from "./pipeline/index.js";
 import type { GameResult } from "./pipeline/index.js";
 
 function parseArgs(argv: string[]): {
@@ -121,27 +115,9 @@ async function main() {
     gameResults.push(processGame(filePaths[i]!, i + 1));
   }
 
-  const firstGame = gameResults[0]!.gameSummary;
-
-  // Resolve target player tag (default to first named player)
-  const targetTag =
-    targetPlayer ?? firstGame.players.find((p) => p.tag.toLowerCase() !== "unknown")?.tag ?? firstGame.players[0].tag;
-
-  // Compute adaptation signals for multi-game sets
-  if (gameResults.length >= 2) {
-    const p0Tag = firstGame.players[0].tag;
-    const p1Tag = firstGame.players[1].tag;
-
-    const p0Signals = computeAdaptationSignals(gameResults, p0Tag);
-    const p1Signals = computeAdaptationSignals(gameResults, p1Tag);
-
-    // Attach to the last game's derived insights
-    const lastResult = gameResults[gameResults.length - 1]!;
-    const lastP0Idx = findPlayerIdx(lastResult.gameSummary, p0Tag);
-    const lastP1Idx = findPlayerIdx(lastResult.gameSummary, p1Tag);
-    lastResult.derivedInsights[lastP0Idx].adaptationSignals = p0Signals;
-    lastResult.derivedInsights[lastP1Idx].adaptationSignals = p1Signals;
-  }
+  const first = gameResults[0]!.gameSummary.players[0];
+  const targetTag = targetPlayer ?? (first.connectCode || first.tag);
+  attachAdaptationSignals(gameResults, targetTag);
 
   // JSON-only mode
   if (jsonMode) {
@@ -179,11 +155,15 @@ async function main() {
   console.error(`Calling ${llmMod.getModelLabel(llmConfig.modelId)}...`);
 
   try {
-    const analysis = await llmMod.callLLM({
-      systemPrompt: SYSTEM_PROMPT,
-      userPrompt,
-      config: llmConfig,
-    });
+    const { gameStudy, writeCoaching } = await import("./investigativeCoaching.js");
+    const analysis = await writeCoaching(
+      {
+        systemPrompt: SYSTEM_PROMPT,
+        userPrompt,
+        config: llmConfig,
+      },
+      gameStudy(gameResults, targetTag),
+    );
     console.log(analysis);
   } catch (err) {
     console.error(`\nError: ${err instanceof Error ? err.message : String(err)}`);

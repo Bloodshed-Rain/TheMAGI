@@ -67,7 +67,7 @@ export function readCharacterTechniqueExamples(
     return {
       ...row,
       replayAvailable: fs.existsSync(row.replayPath),
-      moments: (clips.length
+      moments: (clips.length && !(key === "counterCount" && saved.length)
         ? clips
         : saved.map((clip) => ({
             ...clip,

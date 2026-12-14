@@ -12,8 +12,10 @@
 @import "./theme-personality.css";
 @import "./coaching-cards.css";
 @import "./dashboard.css";
+@import "./training-focus.css";
 @import "./charts.css";
 @import "./animations.css";
 @import "./motion.css";
 @import "./utilities.css";
 @import "./replay-player.css";
+@import "./oracle.css";

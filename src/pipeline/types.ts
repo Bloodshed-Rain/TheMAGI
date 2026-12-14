@@ -406,6 +406,7 @@ export interface GameSummary {
   duration: number;
   result: {
     winner: string;
+    winnerSlot?: 0 | 1;
     endMethod: string;
     finalStocks: [number, number];
     finalPercents: [number, number];

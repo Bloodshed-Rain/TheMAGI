@@ -124,6 +124,6 @@ The [setup guide](docs/USER_GUIDE.md) covers playing, replay review, coaching, a
 
 Want to help build MAGI? Start with the [developer guide](docs/DEVELOPMENT.md) and [contribution guide](CONTRIBUTING.md). To report a security problem, see the [security policy](SECURITY.md).
 
-**Version 1.18.0** · [What's changed](CHANGELOG.md) · [MIT License](LICENSE)
+**Version 1.19.0** · [What's changed](CHANGELOG.md) · [How coaching works](docs/coaching-evidence.md) · [MIT License](LICENSE)
 
 MAGI stands for *Melee Analysis through Generative Intelligence*.

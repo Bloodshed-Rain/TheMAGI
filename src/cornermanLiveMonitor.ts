@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { Frames, SlippiGame, type GameStartType, type StatsType } from "@slippi/slippi-js/node";
 
+import { matchPlayer } from "./pipeline/playerIdentity";
 import { getCharacterName, getPlayerTag } from "./pipeline/helpers";
 import {
   detectLiveConversionEvents,
@@ -45,81 +46,30 @@ export interface CornermanLiveMonitor {
   close: () => void;
 }
 
-function normalizeCode(code: string): string {
-  const trimmed = code.trim().toUpperCase();
-  const hashIdx = trimmed.indexOf("#");
-  if (hashIdx < 0) return trimmed;
-  const prefix = trimmed.slice(0, hashIdx);
-  const num = trimmed.slice(hashIdx + 1).replace(/^0+/, "") || "0";
-  return `${prefix}#${num}`;
-}
-
-function isEmptyTag(tag: string): boolean {
-  const t = tag.trim().toLowerCase();
-  return t === "" || t === "unknown" || t === "player" || t === "no tag";
-}
-
-function matchScore(player: { tag: string; connectCode: string }, id: string): number {
-  const idLower = id.toLowerCase();
-  const tagLower = player.tag.toLowerCase();
-  const codeLower = player.connectCode.toLowerCase();
-  const tagEmpty = isEmptyTag(player.tag);
-  const isConnectCode = id.includes("#");
-
-  if (isConnectCode) {
-    const idNorm = normalizeCode(id);
-    if (player.connectCode && normalizeCode(player.connectCode) === idNorm) return 100;
-
-    const codePrefix = idLower.split("#")[0]!;
-    if (codePrefix && !tagEmpty && tagLower === codePrefix) return 80;
-    if (codePrefix && codePrefix.length >= 3 && !tagEmpty && tagLower.includes(codePrefix)) return 40;
-  }
-
-  if (!tagEmpty && player.tag === id) return 100;
-  if (!tagEmpty && tagLower === idLower) return 95;
-  if (!isConnectCode && player.connectCode && codeLower === idLower) return 90;
-  if (idLower.length >= 3 && !tagEmpty && tagLower.includes(idLower)) return 50;
-  if (!tagEmpty && player.tag.length >= 3 && idLower.includes(tagLower)) return 45;
-  if (!isConnectCode && idLower.length >= 3 && player.connectCode && codeLower.startsWith(idLower)) return 30;
-
-  return 0;
-}
-
-function resolveTargetIndex(players: CornermanLivePlayer[], targetPlayer: string): number {
-  const scores = players.map((player) => ({ player, score: matchScore(player, targetPlayer.trim()) }));
-  scores.sort((a, b) => b.score - a.score);
-  return scores[0]?.score ? scores[0].player.playerIndex : (players[0]?.playerIndex ?? 0);
-}
-
-/**
- * The player `targetPlayer` identifies in this game, or null when nobody
- * matches. Live stats fall back to the first player (resolveTargetIndex); a
- * caller that must never present another player's data as the user's own uses
- * this instead. Same scoring, and the same winner whenever there is a match.
- */
+/** Return the Slippi port index, which can differ from the roster array position. */
 export function matchTargetPlayerIndex(settings: GameStartType, targetPlayer: string): number | null {
-  const id = targetPlayer.trim();
-  if (!id) return null;
-  let best: { playerIndex: number; score: number } | null = null;
-  for (const player of settings.players) {
-    if (player.type === 3) continue;
-    const score = matchScore({ tag: getPlayerTag(player), connectCode: player.connectCode || "" }, id);
-    if (score > 0 && (!best || score > best.score)) best = { playerIndex: player.playerIndex, score };
-  }
-  return best?.playerIndex ?? null;
+  const players = settings.players
+    .filter((player) => player.type === 0)
+    .map((player) => ({
+      playerIndex: player.playerIndex,
+      tag: getPlayerTag(player),
+      connectCode: player.connectCode || "",
+    }));
+  return matchPlayer(players, targetPlayer)?.playerIndex ?? null;
 }
 
 function buildPlayers(settings: GameStartType, targetPlayer: string): CornermanLivePlayer[] {
+  const targetIndex = matchTargetPlayerIndex(settings, targetPlayer);
+  if (targetIndex === null) return [];
   const activePlayers = settings.players.filter((p) => p.type !== 3);
-  const players = activePlayers.map((player) => ({
+  if (activePlayers.length !== 2) return [];
+  return activePlayers.map((player) => ({
     playerIndex: player.playerIndex,
     tag: getPlayerTag(player),
     connectCode: player.connectCode || "",
     character: getCharacterName(player.characterId),
-    isTarget: false,
+    isTarget: player.playerIndex === targetIndex,
   }));
-  const targetIndex = resolveTargetIndex(players, targetPlayer);
-  return players.map((player) => ({ ...player, isTarget: player.playerIndex === targetIndex }));
 }
 
 function findRecentSlpFiles(replayFolder: string): string[] {
@@ -254,6 +204,11 @@ class LiveReplayTracker {
 
     if (!this.players) {
       this.players = buildPlayers(settings, this.targetPlayer);
+      if (!this.players.length) {
+        this.ended = true;
+        this.completedPolls = 2;
+        return { events: [], snapshot: null };
+      }
     }
 
     const stats = this.game.getStats();

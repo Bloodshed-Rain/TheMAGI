@@ -1,14 +1,20 @@
+import { hasTechniqueMatcher, techniqueActionFrames } from "./techniqueClips";
+import { highlightFilter, type HighlightFilter } from "./highlightFilters";
+import { royCounterHits } from "./royCounter";
+import { royCounterHighlight } from "./pipeline/highlights";
 import { pickBestCharacter } from "./bestCharacter";
 import { REPAIR_KEN_COMBOS_SQL } from "./kenCombo";
 import { readCharacterTechniqueExamples } from "./characterTechniqueReplayQuery";
 import { type CharacterTechniqueExample } from "./characterTechniqueExamples";
 import Database from "better-sqlite3";
+import { STUDY_SCHEMA } from "./coachingArchive.js";
+import { COACHING_PROMPT_VERSION } from "./pipeline/prompt.js";
 import path from "path";
 import os from "os";
 import fs from "fs";
 import type { AggregateStats, PlayerHistory } from "./pipeline/index.js";
 import type { CharacterEventProfile } from "./characterEventProfile.js";
-import { moveIdToName } from "./pipeline/helpers.js";
+import { frameToTimestamp, moveIdToName } from "./pipeline/helpers.js";
 import { FRAME_EVENTS_VERSION } from "./pipeline/frameEvents.js";
 import type { PatternData } from "./pipeline/patterns.js";
 import { buildReplaySearchTerms, buildReplaySignatureSearchKeys } from "./replaySearch.js";
@@ -737,6 +743,68 @@ const migrations: Migration[] = [
       db.exec("ANALYZE");
     },
   },
+  {
+    version: 19,
+    description: "Index landed Roy Counters from saved player conversions and clarify highlight labels",
+    up: (db) => {
+      db.exec(`
+        DELETE FROM highlights WHERE type = 'high-damage' AND EXISTS (
+          SELECT 1 FROM conversions c WHERE c.game_id = highlights.game_id AND c.attacker_is_player = 1
+            AND c.start_frame = highlights.start_frame AND (c.damage < 80 OR c.did_kill = 1)
+        );
+        DELETE FROM highlights WHERE type IN ('stomp-knee', 'upair-knee', 'waveshine-upsmash') AND EXISTS (
+          SELECT 1 FROM conversions c WHERE c.game_id = highlights.game_id AND c.attacker_is_player = 1
+            AND c.start_frame = highlights.start_frame AND json_valid(c.moves_json)
+            AND json_extract(c.moves_json, '$[#-2].moveId') <> CASE highlights.type
+              WHEN 'stomp-knee' THEN 17 WHEN 'upair-knee' THEN 16 ELSE 21 END
+        );
+        UPDATE highlights SET label = 'Extended Pummel Sequence' WHERE type = 'wobble';
+        UPDATE highlights SET label = 'Offstage Dair Kill',
+          description = REPLACE(description, 'dair spike with', 'dair into a bottom blast-zone KO with')
+          WHERE type = 'spike-kill';
+      `);
+      // Earlier imports dropped the universal tag when a character event
+      // shared the opening. Restore it only with a recorded damage total.
+      db.exec(`
+        INSERT INTO highlights (game_id, type, label, description, character, victim,
+          start_frame, timestamp, damage, start_percent, did_kill, moves_json, stock_number)
+        SELECT h.game_id, 'high-damage', 'Huge Conversion', CAST(ROUND(c.damage) AS INTEGER) || '% in one opening',
+          h.character, h.victim, h.start_frame, h.timestamp, ROUND(c.damage), h.start_percent, 0, h.moves_json, h.stock_number
+        FROM conversions c JOIN highlights h ON h.game_id = c.game_id AND h.start_frame = c.start_frame
+        WHERE c.attacker_is_player = 1 AND c.did_kill = 0 AND c.damage >= 80
+          AND h.type IN ('pillar-combo', 'sacred-combo', 'wobble')
+          AND NOT EXISTS (SELECT 1 FROM highlights existing WHERE existing.game_id = h.game_id
+            AND existing.type = 'high-damage' AND existing.start_frame = h.start_frame);
+      `);
+      // Avoid opening replay files during startup. Conversion moves already
+      // carry each hit frame and damage, including hits midway through a string.
+      const games = db
+        .prepare("SELECT id, opponent_character AS victim FROM games WHERE player_character = 'Roy'")
+        .all() as { id: number; victim: string }[];
+      const conversions = db.prepare(`
+        SELECT moves_json AS moves, start_percent AS percent, did_kill AS killed
+        FROM conversions WHERE game_id = ? AND attacker_is_player = 1 ORDER BY start_frame, id
+      `);
+      for (const game of games) {
+        const rows = conversions.all(game.id) as { moves: string; percent: number; killed: number }[];
+        const hits = rows.flatMap((row) => {
+          let moves;
+          try {
+            moves = JSON.parse(row.moves);
+          } catch {
+            return [];
+          }
+          if (!Array.isArray(moves) || moves.some((move) => !move || !Number.isFinite(move.damage))) return [];
+          return royCounterHits(moves, row.percent, row.killed === 1);
+        });
+        insertHighlights(
+          game.id,
+          hits.map((hit) => royCounterHighlight(hit, game.victim)),
+          db,
+        );
+      }
+    },
+  },
 ];
 
 /**
@@ -841,6 +909,7 @@ export function getDb(): Database.Database {
       db.pragma("busy_timeout = 5000");
       db.pragma("foreign_keys = ON");
       db.exec(SCHEMA);
+      db.exec(STUDY_SCHEMA);
       runMigrations(db);
     } catch (err) {
       db = null;
@@ -1341,6 +1410,7 @@ export function insertWhiffEvents(gameId: number, rows: WhiffEventRow[]): void {
 // ── Backfill support ─────────────────────────────────────────────────
 
 export interface BackfillCandidate {
+  version?: number | null;
   id: number;
   replayPath: string;
   replayHash: string;
@@ -1359,12 +1429,14 @@ export interface BackfillCandidate {
  * `all` re-processes every game.
  */
 export function getBackfillCandidates(all: boolean, limit?: number): BackfillCandidate[] {
-  const where = all ? "" : "WHERE g.events_version IS NULL OR g.events_version < ?";
+  const where = all
+    ? ""
+    : "WHERE g.events_version IS NULL OR g.events_version < ? OR NOT EXISTS (SELECT 1 FROM coaching_movement m WHERE m.game_id = g.id) OR NOT EXISTS (SELECT 1 FROM coaching_decisions d WHERE d.game_id = g.id)";
   const params = all ? [] : [FRAME_EVENTS_VERSION];
   const limitSql = limit != null && limit > 0 ? `LIMIT ${Math.floor(limit)}` : "";
   const rows = getDb()
     .prepare(
-      `SELECT g.id as id, g.replay_path as replayPath, g.replay_hash as replayHash, g.player_tag as playerTag
+      `SELECT g.id as id,g.events_version as version, g.replay_path as replayPath, g.replay_hash as replayHash, COALESCE(NULLIF(g.player_connect_code, ''), g.player_tag) as playerTag
        FROM games g ${where} ORDER BY g.id ${limitSql}`,
     )
     .all(...params) as BackfillCandidate[];
@@ -1386,6 +1458,8 @@ export function deleteDerivedGameRows(gameId: number): void {
 export function deleteFrameEventRows(gameId: number): void {
   const db = getDb();
   for (const table of [
+    "coaching_decisions",
+    "coaching_movement",
     "conversions",
     "stock_deaths",
     "habit_instances",
@@ -1697,16 +1771,16 @@ export function getCharacterSignatureAggregates(character: string): any[] {
     .map((row: any) => JSON.parse(row.signature_json));
 }
 
-export function getGamesBySession(sessionId: number): { id: number; replay_path: string }[] {
+export function getGamesBySession(sessionId: number): { id: number; replay_path: string; player_tag: string }[] {
   return getDb()
     .prepare(
       `
-    SELECT id, replay_path FROM games
+    SELECT id, replay_path, player_tag FROM games
     WHERE session_id = ?
     ORDER BY game_number ASC, id ASC
   `,
     )
-    .all(sessionId) as { id: number; replay_path: string }[];
+    .all(sessionId) as { id: number; replay_path: string; player_tag: string }[];
 }
 
 export function getGameById(gameId: number): { id: number; replay_path: string; player_tag: string } | undefined {
@@ -1784,6 +1858,7 @@ export interface GameDetail {
 }
 
 export interface GameCoachingEntry {
+  currentPlayerReport: number;
   id: number;
   modelUsed: string;
   analysisText: string;
@@ -1861,14 +1936,15 @@ export function getGameDetail(gameId: number): GameDetail | undefined {
   const analyses = getDb()
     .prepare(
       `
-    SELECT id, model_used as modelUsed, analysis_text as analysisText,
-           created_at as createdAt, scope, title
-    FROM coaching_analyses
+    SELECT ca.id, model_used as modelUsed, analysis_text as analysisText,
+           ca.created_at as createdAt, scope, title,
+           (ca.prompt_version=? AND ca.scope_identifier IN (LOWER(g.player_tag),LOWER(g.player_connect_code))) as currentPlayerReport
+    FROM coaching_analyses ca JOIN games g ON g.id=ca.game_id
     WHERE game_id = ?
-    ORDER BY created_at DESC
+    ORDER BY ca.created_at DESC, ca.id DESC
   `,
     )
-    .all(gameId) as GameCoachingEntry[];
+    .all(COACHING_PROMPT_VERSION, gameId) as GameCoachingEntry[];
 
   return { ...row, coachingAnalyses: analyses };
 }
@@ -2341,7 +2417,10 @@ export function getPlayRecordGames(
 ): { playedAt: string | null; result: "win" | "loss" | "draw" }[] {
   const ids = [...new Set(identities.map((id) => id.trim()).filter(Boolean))];
   if (!ids.length) return [];
-  const marks = ids.map(() => "?").join(", ");
+  const codes = ids.filter((id) => id.includes("#"));
+  const targets = codes.length ? codes : ids;
+  const column = codes.length ? "player_connect_code" : "player_tag";
+  const marks = targets.map(() => "?").join(", ");
   return getDb()
     .prepare(
       `
@@ -2349,11 +2428,11 @@ export function getPlayRecordGames(
     FROM games
     WHERE played_at IS NOT NULL
       AND played_at >= ?
-      AND (player_tag COLLATE NOCASE IN (${marks}) OR player_connect_code COLLATE NOCASE IN (${marks}))
+      AND ${column} COLLATE NOCASE IN (${marks})
     ORDER BY played_at DESC, id DESC
   `,
     )
-    .all(floorDate, ...ids, ...ids) as { playedAt: string | null; result: "win" | "loss" | "draw" }[];
+    .all(floorDate, ...targets) as { playedAt: string | null; result: "win" | "loss" | "draw" }[];
 }
 
 // ── Dashboard highlights ────────────────────────────────────────────
@@ -2607,6 +2686,8 @@ export function getRecentGames(limit: number = 100): RecentGame[] {
 }
 
 export interface LibraryGameFilters {
+  highlight?: string;
+  playerCharacter?: string;
   search?: string;
   char?: string;
   stage?: string;
@@ -2704,6 +2785,28 @@ function buildLibraryWhere(filters: LibraryGameFilters): {
     conditions.push(`(${searchClauses.join(" OR ")})`);
     params.push(...searchParams);
   }
+  const selected = highlightFilter(filters.highlight);
+  if (selected) {
+    const matches: string[] = [];
+    if (selected.character) {
+      conditions.push("g.player_character = ?");
+      params.push(selected.character);
+    }
+    if (selected.type) {
+      matches.push("EXISTS (SELECT 1 FROM highlights h WHERE h.game_id = g.id AND h.type = ?)");
+      params.push(selected.type);
+    }
+    if (selected.stat) {
+      matches.push(
+        `EXISTS (SELECT 1 FROM character_signature_stats css WHERE css.game_id = g.id AND ${buildSignatureSearchPredicate("css", [selected.stat])})`,
+      );
+    }
+    conditions.push("(" + matches.join(" OR ") + ")");
+  }
+  if (filters.playerCharacter && filters.playerCharacter !== "all") {
+    conditions.push("g.player_character = ?");
+    params.push(filters.playerCharacter);
+  }
   if (filters.char && filters.char !== "all") {
     conditions.push("g.opponent_character = ?");
     params.push(filters.char);
@@ -2725,12 +2828,55 @@ function buildLibraryWhere(filters: LibraryGameFilters): {
   };
 }
 
-function getLibrarySearchMatches(gameIds: number[], searchTerms: string[]): Map<number, LibrarySearchMatch[]> {
+// Stat-only filters may still have verifiable clips. Reuse the character
+// page matchers, and only read moves for games on the requested page.
+function getLibraryTechniqueMoments(gameIds: number[], filter: HighlightFilter, key: string) {
+  const matches = new Map<number, LibrarySearchMatch[]>();
+  if (!gameIds.length || !hasTechniqueMatcher(key)) return matches;
+  const rows = getDb()
+    .prepare(
+      `
+    SELECT c.id, c.game_id AS gameId, c.moves_json AS moves, c.did_kill AS killed,
+           json_extract(css.signature_json, ?) AS gameValue
+    FROM conversions c JOIN character_signature_stats css ON css.game_id = c.game_id
+    WHERE c.game_id IN (${gameIds.map(() => "?").join(",")}) AND c.attacker_is_player = 1
+      AND json_valid(c.moves_json)
+    ORDER BY c.game_id, c.start_frame, c.id
+  `,
+    )
+    .all("$." + key, ...gameIds) as { id: number; gameId: number; moves: string; killed: number; gameValue: number }[];
+  for (const row of rows) {
+    const moves = JSON.parse(row.moves);
+    const action = techniqueActionFrames(key, moves, !!row.killed, { gameValue: row.gameValue });
+    if (!action) continue;
+    const list = matches.get(row.gameId) ?? [];
+    list.push({
+      id: -row.id,
+      type: filter.id,
+      label: filter.label,
+      description: "Open the matching " + filter.character + " conversion",
+      startFrame: action.startFrame,
+      timestamp: frameToTimestamp(action.startFrame),
+      didKill: !!row.killed && action.endFrame === moves.at(-1).frame,
+    });
+    matches.set(row.gameId, list);
+  }
+  return matches;
+}
+
+function getLibrarySearchMatches(
+  gameIds: number[],
+  searchTerms: string[],
+  selected?: HighlightFilter,
+): Map<number, LibrarySearchMatch[]> {
+  if (selected?.stat && !selected.type) return getLibraryTechniqueMoments(gameIds, selected, selected.stat);
   const matchesByGame = new Map<number, LibrarySearchMatch[]>();
-  if (gameIds.length === 0 || searchTerms.length === 0) return matchesByGame;
+  if (gameIds.length === 0 || (selected ? !selected.type : searchTerms.length === 0)) return matchesByGame;
 
   const placeholders = gameIds.map(() => "?").join(", ");
-  const highlightSearch = buildHighlightSearchPredicate("h", searchTerms);
+  const highlightSearch = selected?.type
+    ? { predicate: "h.type = ?", params: [selected.type] }
+    : buildHighlightSearchPredicate("h", searchTerms);
   const rows = getDb()
     .prepare(
       `
@@ -2854,13 +3000,15 @@ export function getLibraryGames(filters: LibraryGameFilters = {}): LibraryGamesP
     )
     .all(...params, limit, offset) as RecentGame[];
 
+  const selected = highlightFilter(filters.highlight);
   const searchMatches = getLibrarySearchMatches(
     games.map((game) => game.id),
     searchTerms,
+    selected,
   );
   const techniqueMatchGameIds = getLibraryTechniqueMatchGameIds(
     games.map((game) => game.id),
-    signatureKeys,
+    selected ? (selected.stat ? [selected.stat] : []) : signatureKeys,
   );
   const gamesWithMatches: LibraryGameResult[] = games.map((game) => ({
     ...game,
@@ -3264,6 +3412,9 @@ export function getOpponentDetail(opponentKey: string): OpponentDetail | null {
 export function clearAllGames(): void {
   const db = getDb();
   db.exec(`
+    DELETE FROM coaching_development;
+    DELETE FROM coaching_predictions;
+    DELETE FROM session_reports;
     DELETE FROM coaching_analyses;
     DELETE FROM highlights;
     DELETE FROM character_signature_stats;
@@ -4166,9 +4317,10 @@ export function insertHighlights(
     moves: string[];
     stockNumber: number | null;
   }[],
+  database = getDb(),
 ): void {
   if (highlights.length === 0) return;
-  const stmt = getDb().prepare(`
+  const stmt = database.prepare(`
     INSERT INTO highlights (game_id, type, label, description, character, victim, start_frame, timestamp, damage, start_percent, did_kill, moves_json, stock_number)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);

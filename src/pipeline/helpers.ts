@@ -89,7 +89,13 @@ export const FALSE_START_MAX_SECONDS = 30;
  * starts (wrong character, quick restart) and stay draws either way.
  */
 export function classifyGameResult(
-  result: { winner: string; endMethod: string; finalStocks: [number, number]; finalPercents: [number, number] },
+  result: {
+    winner: string;
+    winnerSlot?: 0 | 1;
+    endMethod: string;
+    finalStocks: [number, number];
+    finalPercents: [number, number];
+  },
   playerTag: string,
   opponentTag: string,
   playerIdx: 0 | 1,
@@ -107,6 +113,10 @@ export function classifyGameResult(
     durationSeconds < FALSE_START_MAX_SECONDS
   ) {
     return "draw";
+  }
+
+  if (playerTag === opponentTag && result.winnerSlot !== undefined) {
+    return result.winnerSlot === playerIdx ? "win" : "loss";
   }
 
   if (result.winner !== "Unknown" && playerTag !== opponentTag) {

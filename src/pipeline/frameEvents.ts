@@ -13,6 +13,8 @@
 //    blocked hit is GuardSetOff (181).
 
 import { State, Frames, type FramesType, type ConversionType, type StockType } from "@slippi/slippi-js/node";
+import { readDashes } from "./replayInvestigation.js";
+import { collectDecisions, type Decision } from "./decisionEvents.js";
 
 import { getDeathDirection } from "./frameData.js";
 import { STAGE_LEDGE_X, GUARD, GUARD_SET_OFF, GUARD_REFLECT } from "./helpers.js";
@@ -89,7 +91,7 @@ export interface ConversionRecord {
   lastMoveId: number | null;
   openingType: string;
   didKill: boolean;
-  moves: { frame: number; moveId: number; damage: number }[];
+  moves: { frame: number; moveId: number; damage: number; hitCount?: number }[];
 }
 
 /**
@@ -171,6 +173,8 @@ export type HabitSituation = "knockdown" | "ledge" | "oos";
  * before an option came out produce no instance.
  */
 export interface HabitInstance {
+  /** Frame at which this opportunity's conditions were sampled. */
+  situationFrame?: number;
   playerSlot: PlayerSlot;
   situation: HabitSituation;
   option: string;
@@ -310,6 +314,9 @@ export interface RecoverySpan {
 }
 
 export interface GameFrameEvents {
+  decisions?: Decision[];
+  lastRecordedFrame?: number;
+  dashes?: [number, PlayerSlot, string][];
   conversions: ConversionRecord[];
   stocks: StockRecord[];
   habits: HabitInstance[];
@@ -427,6 +434,7 @@ function attackKind(s: number): AttackKind | null {
 // ── Condition capture ─────────────────────────────────────────────────
 
 interface SituationConditions {
+  situationFrame: number;
   percent: number;
   cornered: boolean;
   pressured: boolean;
@@ -457,7 +465,7 @@ function captureConditions(
 
   const pressured = Math.abs(myX - oppX) <= PRESSURED_DX_UNITS && Math.abs(myY - oppY) <= PRESSURED_DY_UNITS;
 
-  return { percent: Math.round(percent * 100) / 100, cornered, pressured };
+  return { situationFrame: frame, percent: Math.round(percent * 100) / 100, cornered, pressured };
 }
 
 // ── Habit extraction (knockdown / ledge / OOS state machines) ─────────
@@ -482,6 +490,7 @@ function extractHabitInstances(
     out.push({
       playerSlot,
       situation: p.situation,
+      situationFrame: p.conditions.situationFrame,
       option: p.option,
       frame: p.frame,
       percent: p.conditions.percent,
@@ -860,6 +869,7 @@ function toConversionRecords(conversions: ConversionType[], p0Index: number): Co
       moves: c.moves.map((m) => ({
         frame: m.frame,
         moveId: m.moveId,
+        hitCount: m.hitCount,
         damage: Math.round(m.damage * 100) / 100,
       })),
     };
@@ -1082,7 +1092,9 @@ export function extractFrameEvents(
 
   const itemHits = collectItemHits({ frames, conversions, indexBySlot });
 
-  return {
+  const events: GameFrameEvents = {
+    lastRecordedFrame: lastFrame,
+    dashes: readDashes(frames, lastFrame, indexBySlot),
     conversions: conversionRecords,
     stocks: stockRecords,
     habits,
@@ -1094,4 +1106,6 @@ export function extractFrameEvents(
     neutralSegments,
     itemHits,
   };
+  events.decisions = collectDecisions(events, frames, indexBySlot, stageId);
+  return events;
 }

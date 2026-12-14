@@ -1,0 +1,143 @@
+.training-focus {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.training-focus .focus-header,
+.training-focus h3,
+.focus-actions,
+.focus-pair a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.training-focus .focus-header {
+  justify-content: space-between;
+}
+.training-focus h3,
+.training-focus h4 {
+  margin: 0;
+  color: var(--text-title);
+}
+.training-focus h4 {
+  font-size: 16px;
+}
+.training-focus p,
+.focus-notice {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+}
+.training-focus .mono {
+  font: 12px var(--font-mono);
+  color: var(--text-muted);
+}
+.training-focus summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.training-focus summary:hover,
+.focus-pair a:hover {
+  color: var(--text-title);
+}
+.training-focus details,
+.focus-other {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.training-focus .focus-other {
+  margin-top: 14px;
+}
+.training-focus .focus-other details {
+  margin: 6px 0 12px;
+  border: 0;
+  padding-top: 0;
+}
+.training-focus .focus-actions:empty {
+  display: none;
+}
+.focus-results {
+  background: var(--surface-1);
+  padding: 16px;
+  border-radius: var(--radius-md);
+}
+.focus-results progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.focus-results table {
+  margin-top: 12px;
+  width: 100%;
+  border-collapse: collapse;
+}
+.focus-results th,
+.focus-results td {
+  text-align: right;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.focus-results th:first-child {
+  text-align: left;
+}
+.focus-results th {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.focus-results p {
+  font-size: 13px;
+  margin: 10px 0;
+}
+.focus-results .focus-lower {
+  color: var(--win);
+}
+.focus-results .focus-review {
+  color: var(--caution);
+}
+.focus-pair,
+.focus-settings form {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+.focus-pair > div {
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.focus-pair .mono {
+  margin-left: 12px;
+}
+.focus-pair a {
+  color: var(--accent);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.focus-settings form {
+  align-items: end;
+}
+.focus-settings label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.focus-settings input,
+.focus-settings select {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+}
+.focus-settings p {
+  font-size: 12px;
+  color: var(--text-muted);
+}

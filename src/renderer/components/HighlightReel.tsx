@@ -1,3 +1,4 @@
+import { GAME_RESULT_TYPES } from "../../highlightFilters";
 import { useEffect } from "react";
 import { motion, type MotionStyle } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -36,7 +37,7 @@ interface RecentHighlightItem extends HighlightItem {
 
 // Game-result highlights (4-stocks, JV4/JV5, comebacks) describe the whole
 // game rather than a moment — startFrame is 0, so there's no seek target.
-export const GAME_RESULT_TYPES = new Set(["four-stock", "jv5", "jv4", "comeback"]);
+export { GAME_RESULT_TYPES };
 
 function HighlightIcon({ type, size = 12 }: { type: string; size?: number }) {
   if (type === "four-stock" || type === "jv5" || type === "jv4") return <Trophy size={size} />;

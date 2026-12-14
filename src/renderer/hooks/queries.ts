@@ -11,6 +11,8 @@ export const useRecentGames = (limit: number) => {
 };
 
 export const useLibraryGames = (filters: {
+  highlight?: string;
+  playerCharacter?: string;
   search: string;
   char: string;
   stage: string;

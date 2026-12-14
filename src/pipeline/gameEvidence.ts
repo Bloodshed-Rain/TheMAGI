@@ -64,6 +64,12 @@ function foldRepeats(names: string[]): string {
   return out.map((e) => (e.n > 1 ? `${e.name} x${e.n}` : e.name)).join(", ");
 }
 
+export function conversionHitLabel(moves: readonly { hitCount?: number }[]): string {
+  if (moves.some((m) => m.hitCount == null)) return `${moves.length} recorded move${moves.length === 1 ? "" : "s"}`;
+  const count = moves.reduce((sum, m) => sum + m.hitCount!, 0);
+  return `${count} hit${count === 1 ? "" : "s"}`;
+}
+
 function hitNames(
   frameEvents: GameFrameEvents,
   conversion: ConversionRecord,
@@ -95,7 +101,7 @@ export function formatOpeningLog(
     if (notableOnly && !c.didKill && c.damage < SET_OPENING_MIN_DAMAGE) continue;
     const names = hitNames(frameEvents, c, characterBySlot);
     const how = OPENING_TYPE_TEXT[c.openingType];
-    const hits = `${c.moveCount} hit${c.moveCount === 1 ? "" : "s"} for ${Math.round(c.damage)}%`;
+    const hits = `${conversionHitLabel(c.moves)} for ${Math.round(c.damage)}%`;
     const stock = c.didKill ? ` and took the stock at ${Math.round(c.endPercent)}%` : "";
     lines.push(
       `[${frameToTimestamp(c.startFrame)}] ${tagBySlot[c.attackerSlot]} opened with ${names[0]}${how ? ` (${how})` : ""}, opponent at ${Math.round(c.startPercent)}% — ${hits}${stock}: ${foldRepeats(names)}`,

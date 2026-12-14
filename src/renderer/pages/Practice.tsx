@@ -4,6 +4,7 @@ import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { WinrateBar } from "../components/ui/WinrateBar";
 import { EmptyState } from "../components/ui/EmptyState";
+import { TrainingFocus } from "../components/TrainingFocus";
 
 interface Drill {
   id: number;
@@ -42,7 +43,7 @@ function buildWeaknessSummary(h: ReturnType<typeof useDashboardHighlights>["data
     .join("\n");
 }
 
-export function Practice({ refreshKey: _ }: { refreshKey: number }) {
+export function Practice({ refreshKey }: { refreshKey: number }) {
   const { data: highlights } = useDashboardHighlights();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [generating, setGenerating] = useState(false);
@@ -101,6 +102,7 @@ export function Practice({ refreshKey: _ }: { refreshKey: number }) {
         </button>
       </div>
 
+      <TrainingFocus refreshKey={refreshKey + "-" + plans.length} />
       {err && <p style={{ color: "var(--loss)" }}>{err}</p>}
 
       {generating && plans.length === 0 ? (
@@ -121,7 +123,7 @@ export function Practice({ refreshKey: _ }: { refreshKey: number }) {
       ) : plans.length === 0 ? (
         <EmptyState
           title="No practice plans yet"
-          sub="MAGI can read your stats and generate a drill plan tailored to your weakest areas."
+          sub="Generate drills for your training focus, then check whether the change carries over to matches."
           cta={{ label: "+ Generate First Plan", onClick: onNewPlan }}
         />
       ) : (

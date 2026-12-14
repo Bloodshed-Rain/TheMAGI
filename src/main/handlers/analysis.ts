@@ -16,6 +16,15 @@ import {
 import { EVENT_SAMPLE_GUARDS, type CharacterBlurbResult } from "../../characterEventProfile.js";
 import { CHARACTER_READ_CACHE_SCOPE } from "../../characterRead.js";
 import { buildCoachingContext } from "../../coachingContext.js";
+import { archiveStudy, type StudySource } from "../../coachingArchive.js";
+import {
+  gameStudy,
+  matchupMemory,
+  readyArchiveStudy,
+  writeCoaching,
+  type StudyMemory,
+} from "../../investigativeCoaching.js";
+import { persistFrameEvents } from "../../importer.js";
 import {
   getDb,
   insertCoachingAnalysis,
@@ -37,7 +46,7 @@ import {
   type CareerOverview,
 } from "../../db.js";
 import {
-  computeAdaptationSignals,
+  attachAdaptationSignals,
   findPlayerIdx,
   assembleUserPrompt,
   SYSTEM_PROMPT,
@@ -55,8 +64,7 @@ import {
   type PatternData,
 } from "../../pipeline/index.js";
 import { formatPatternBreakdown, formatRecurringPatterns } from "../../pipeline/patterns.js";
-import { callLLM, callLLMStream, getActiveModelId, isUsableLLMResponse, type LLMConfig } from "../../llm.js";
-import { llmQueue } from "../../llmQueue.js";
+import { getActiveModelId, isUsableLLMResponse, type LLMConfig } from "../../llm.js";
 import { parsePool } from "../../parsePool.js";
 import { buildInsertGameParams, buildInsertGameStatsParams } from "../../replayAnalyzer.js";
 import { type SafeHandleFn, validatePath } from "../ipc.js";
@@ -93,21 +101,8 @@ function runMultiGameAnalysis(
   targetPlayer: string,
   excludeGameIds: number[] = [],
 ): { targetTag: string; userPrompt: string } {
-  const firstGame = gameResults[0]!.gameSummary;
-  const targetTag =
-    targetPlayer || firstGame.players.find((p) => p.tag.toLowerCase() !== "unknown")?.tag || firstGame.players[0].tag;
-
-  if (gameResults.length >= 2) {
-    const p0Tag = firstGame.players[0].tag;
-    const p1Tag = firstGame.players[1].tag;
-    const p0Signals = computeAdaptationSignals(gameResults, p0Tag);
-    const p1Signals = computeAdaptationSignals(gameResults, p1Tag);
-    const lastResult = gameResults[gameResults.length - 1]!;
-    const lastP0Idx = findPlayerIdx(lastResult.gameSummary, p0Tag);
-    const lastP1Idx = findPlayerIdx(lastResult.gameSummary, p1Tag);
-    lastResult.derivedInsights[lastP0Idx].adaptationSignals = p0Signals;
-    lastResult.derivedInsights[lastP1Idx].adaptationSignals = p1Signals;
-  }
+  const targetTag = targetPlayer.trim();
+  attachAdaptationSignals(gameResults, targetTag);
 
   const { background, patterns } = buildCoachingContext(gameResults, targetTag, excludeGameIds);
   const userPrompt = assembleUserPrompt(gameResults, targetTag, background, patterns);
@@ -155,12 +150,17 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     );
 
     // Check DB cache for single replays — skip LLM if already analyzed with the current prompt
-    if (safePaths.length === 1 && existingIds[0] != null) {
+    const defaultTag = existingIds[0] != null ? getGameById(existingIds[0])?.player_tag : undefined;
+    const config = loadConfig();
+    const perspective = targetPlayer || config.connectCode || config.targetPlayer || defaultTag || "";
+    if (safePaths.length === 1 && existingIds[0] != null && perspective) {
       const cachedAnalysis = db
         .prepare(
-          "SELECT analysis_text FROM coaching_analyses WHERE game_id = ? AND scope = 'game' AND prompt_version = ? ORDER BY created_at DESC LIMIT 1",
+          "SELECT analysis_text FROM coaching_analyses WHERE game_id = ? AND scope = 'game' AND prompt_version = ? AND scope_identifier = ? ORDER BY id DESC LIMIT 1",
         )
-        .get(existingIds[0], COACHING_PROMPT_VERSION) as { analysis_text: string } | undefined;
+        .get(existingIds[0], COACHING_PROMPT_VERSION, perspective.trim().toLowerCase()) as
+        | { analysis_text: string }
+        | undefined;
       if (cachedAnalysis) {
         return cachedAnalysis.analysis_text;
       }
@@ -176,19 +176,22 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
 
     const { targetTag, userPrompt } = runMultiGameAnalysis(
       gameResults,
-      targetPlayer,
+      perspective,
       existingIds.filter((id): id is number => id != null),
     );
 
     // Use streaming when a window is available to receive chunks
-    const analysis = await llmQueue.enqueue(() =>
-      callLLMStream({ systemPrompt: SYSTEM_PROMPT, userPrompt, config: llmConfig }, (chunk) => {
+    const analysis = await writeCoaching(
+      { systemPrompt: SYSTEM_PROMPT, userPrompt, config: llmConfig },
+      gameStudy(gameResults, targetTag, db),
+      (chunk) => {
         try {
           win?.webContents.send("analyze:stream", chunk, streamId);
         } catch {
-          // Window may have been closed during streaming — ignore
+          // Window may have been closed during streaming - ignore
         }
-      }),
+      },
+      matchupMemory(db, gameResults, targetTag),
     );
 
     // Signal streaming is done
@@ -199,42 +202,43 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     }
 
     // Persist game data for each replay so stats/trends/dedup work
-    const gameIds: number[] = [];
-    for (let i = 0; i < gameResults.length; i++) {
-      const gameResult = gameResults[i]!;
-      const filePath = safePaths[i]!;
-      const fileHash = fileHashes[i] ?? (await hashFileAsync(filePath));
+    const gameIds = db.transaction(() =>
+      gameResults.map((gameResult, i) => {
+        const filePath = safePaths[i]!;
+        const fileHash = fileHashes[i]!;
 
-      const existing = db.prepare("SELECT id FROM games WHERE replay_hash = ?").get(fileHash) as
-        | { id: number }
-        | undefined;
+        const existing = db.prepare("SELECT id FROM games WHERE replay_hash = ?").get(fileHash) as
+          | { id: number }
+          | undefined;
 
-      if (existing) {
-        gameIds.push(existing.id);
-      } else {
-        const gameParams = buildInsertGameParams(gameResult, targetTag, filePath, fileHash, null);
-        const gameId = insertGame(gameParams);
-        insertGameStats(buildInsertGameStatsParams(gameId, gameResult, targetTag));
-        const playerIdx = findPlayerIdx(gameResult.gameSummary, targetTag);
-        const player = gameResult.gameSummary.players[playerIdx];
-        if (player.signatureStats) {
-          insertSignatureStats(gameId, JSON.stringify(player.signatureStats));
+        if (existing) {
+          return existing.id;
+        } else {
+          const gameParams = buildInsertGameParams(gameResult, targetTag, filePath, fileHash, null);
+          const gameId = insertGame(gameParams);
+          insertGameStats(buildInsertGameStatsParams(gameId, gameResult, targetTag));
+          const playerIdx = findPlayerIdx(gameResult.gameSummary, targetTag);
+          persistFrameEvents(gameId, gameResult.frameEvents, playerIdx);
+          const player = gameResult.gameSummary.players[playerIdx];
+          if (player.signatureStats) {
+            insertSignatureStats(gameId, JSON.stringify(player.signatureStats));
+          }
+          const playerHighlights = gameResult.highlights[playerIdx];
+          if (playerHighlights && playerHighlights.length > 0) {
+            insertHighlights(gameId, playerHighlights);
+          }
+          return gameId;
         }
-        const playerHighlights = gameResult.highlights[playerIdx];
-        if (playerHighlights && playerHighlights.length > 0) {
-          insertHighlights(gameId, playerHighlights);
-        }
-        gameIds.push(gameId);
-      }
-    }
+      }),
+    )();
 
     insertCoachingAnalysis(
-      gameIds[0] ?? null,
+      gameIds.length === 1 ? gameIds[0]! : null,
       null,
       llmConfig.modelId ?? "unknown",
       analysis,
-      undefined,
-      undefined,
+      gameIds.length === 1 ? "game" : "set",
+      gameIds.length === 1 ? targetTag.trim().toLowerCase() : JSON.stringify([targetTag, gameIds]),
       undefined,
       COACHING_PROMPT_VERSION,
     );
@@ -251,24 +255,45 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     // Check cache for ALL scopes (ignore model_used to reuse any past analysis),
     // but only analyses written with the current coaching prompt.
     let cachedCandidates: { analysis_text: string }[];
+    const game = scope === "game" ? getGameById(Number(id)) : undefined;
+    const sessionGames = scope === "session" ? getGamesBySession(Number(id)) : [];
+    const config = loadConfig();
+    const tag =
+      targetPlayer ||
+      config.connectCode ||
+      config.targetPlayer ||
+      game?.player_tag ||
+      sessionGames[0]?.player_tag ||
+      "";
+    const aggregate =
+      scope === "character" || scope === "stage" || scope === "opponent"
+        ? archiveStudy(db, scope, String(id))
+        : undefined;
+    const cacheIdentifier =
+      scope === "game"
+        ? tag.trim().toLowerCase()
+        : scope === "session"
+          ? JSON.stringify([tag.trim().toLowerCase(), sessionGames.map((g) => g.id)])
+          : String(id);
+    let version = aggregate ? COACHING_PROMPT_VERSION + "/" + aggregate.revision : COACHING_PROMPT_VERSION;
     if (scope === "game") {
       cachedCandidates = db
         .prepare(
-          "SELECT analysis_text FROM coaching_analyses WHERE game_id = ? AND scope = 'game' AND prompt_version = ? ORDER BY created_at DESC LIMIT 10",
+          "SELECT analysis_text FROM coaching_analyses WHERE game_id = ? AND scope = 'game' AND prompt_version = ? AND scope_identifier = ? ORDER BY id DESC LIMIT 10",
         )
-        .all(Number(id), COACHING_PROMPT_VERSION) as { analysis_text: string }[];
+        .all(Number(id), version, cacheIdentifier) as { analysis_text: string }[];
     } else if (scope === "session") {
       cachedCandidates = db
         .prepare(
-          "SELECT analysis_text FROM coaching_analyses WHERE session_id = ? AND prompt_version = ? ORDER BY created_at DESC LIMIT 10",
+          "SELECT analysis_text FROM coaching_analyses WHERE session_id = ? AND scope = 'session' AND prompt_version = ? AND scope_identifier = ? ORDER BY id DESC LIMIT 10",
         )
-        .all(Number(id), COACHING_PROMPT_VERSION) as { analysis_text: string }[];
+        .all(Number(id), version, cacheIdentifier) as { analysis_text: string }[];
     } else {
       cachedCandidates = db
         .prepare(
           "SELECT analysis_text FROM coaching_analyses WHERE scope = ? AND scope_identifier = ? AND prompt_version = ? ORDER BY created_at DESC LIMIT 10",
         )
-        .all(scope, String(id), COACHING_PROMPT_VERSION) as { analysis_text: string }[];
+        .all(scope, String(id), version) as { analysis_text: string }[];
     }
     const cached = cachedCandidates.find((entry) => isUsableLLMResponse(entry.analysis_text));
     if (cached) return cached.analysis_text;
@@ -277,26 +302,30 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     let userPrompt = "";
     let gameIdForCache: number | null = null;
     let sessionIdForCache: number | null = null;
+    let study: StudySource;
+    let memory: StudyMemory | undefined;
 
     if (scope === "game") {
-      const game = getGameById(Number(id));
       if (!game) throw new Error("Game not found");
       const result = await parsePool.parse(game.replay_path, 1);
-      const tag = targetPlayer || game.player_tag;
+      study = gameStudy([result], tag, db);
+      memory = matchupMemory(db, [result], tag);
       const { background, patterns } = buildCoachingContext([result], tag, [game.id]);
       userPrompt = assembleUserPrompt([result], tag, background, patterns);
       gameIdForCache = game.id;
     } else if (scope === "session") {
       const sessionId = Number(id);
-      const games = getGamesBySession(sessionId);
+      const games = sessionGames;
       if (games.length === 0) throw new Error("No games found for session");
       const gameResults = await parsePool.parseMany(games.map((g) => g.replay_path));
-      const { userPrompt: prompt } = runMultiGameAnalysis(
+      const { userPrompt: prompt, targetTag } = runMultiGameAnalysis(
         gameResults,
-        targetPlayer || "",
+        tag,
         games.map((g) => g.id),
       );
       userPrompt = prompt;
+      study = gameStudy(gameResults, targetTag, db);
+      memory = matchupMemory(db, gameResults, targetTag);
       sessionIdForCache = sessionId;
     } else if (scope === "career") {
       // The Dashboard's all-games analysis; this path shares its cache and stream.
@@ -315,10 +344,14 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       if (scope === "stage") filters.stage = String(id);
       if (scope === "opponent") filters.opponentKey = String(id);
 
+      const prepared = await readyArchiveStudy(db, scope, String(id));
+      version = COACHING_PROMPT_VERSION + "/" + prepared.revision;
       const stats = getAggregateStats(filters);
       if (!stats) throw new Error("No data found for this scope");
 
       systemPrompt = SYSTEM_PROMPT_AGGREGATE;
+      study = prepared;
+      memory = { db, key: JSON.stringify([scope, String(id)]) };
       userPrompt =
         assembleAggregatePrompt(stats, scope, String(id), { lifetimeGames: getCareerOverview().games }) +
         aggregatePatternLines(scope, String(id));
@@ -326,21 +359,20 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       throw new Error(`Invalid analysis scope: ${scope}`);
     }
 
-    const analysis = await llmQueue.enqueue(() => {
-      // A character report is short enough to validate before showing it. Some
-      // automatic/free routers occasionally return only "User Safety: safe".
-      if (scope === "character") {
-        return callLLM({ systemPrompt, userPrompt, config: llmConfig });
-      }
-
-      return callLLMStream({ systemPrompt, userPrompt, config: llmConfig }, (chunk) => {
-        try {
-          win?.webContents.send("analyze:stream", chunk, streamId);
-        } catch {
-          // ignore
-        }
-      });
-    });
+    const analysis = await writeCoaching(
+      { systemPrompt, userPrompt, config: llmConfig },
+      study,
+      scope === "character"
+        ? undefined
+        : (chunk) => {
+            try {
+              win?.webContents.send("analyze:stream", chunk, streamId);
+            } catch {
+              // ignore
+            }
+          },
+      memory,
+    );
 
     if (!isUsableLLMResponse(analysis)) {
       throw new Error("The AI provider returned a status message instead of an analysis. Please try again.");
@@ -358,9 +390,9 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       llmConfig.modelId ?? "unknown",
       analysis,
       scope,
-      String(id),
+      cacheIdentifier,
       undefined,
-      COACHING_PROMPT_VERSION,
+      version,
     );
     return analysis;
   });
@@ -372,11 +404,14 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
     const win = getMainWindow();
     const db = getDb();
 
+    const dossierVersion = (revision: string) => COACHING_PROMPT_VERSION + "/" + revision;
     const cached = db
       .prepare(
-        "SELECT analysis_text FROM coaching_analyses WHERE scope = 'dossier' AND scope_identifier = ? ORDER BY created_at DESC LIMIT 1",
+        "SELECT analysis_text FROM coaching_analyses WHERE scope = 'dossier' AND scope_identifier = ? AND prompt_version = ? ORDER BY id DESC LIMIT 1",
       )
-      .get(String(opponentKey)) as { analysis_text: string } | undefined;
+      .get(String(opponentKey), dossierVersion(archiveStudy(db, "opponent", opponentKey).revision)) as
+      | { analysis_text: string }
+      | undefined;
     if (cached) {
       try {
         win?.webContents.send("analyze:stream", cached.analysis_text, streamId);
@@ -404,14 +439,19 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
 
     const userPrompt = assembleOpponentDossierPrompt(headToHead, yourStatsVsThem, playerHistory, null);
 
-    const analysis = await llmQueue.enqueue(() =>
-      callLLMStream({ systemPrompt: SYSTEM_PROMPT_SCOUT, userPrompt, config: llmConfig }, (chunk) => {
+    const scoutingStudy = await readyArchiveStudy(db, "opponent", opponentKey);
+    const analysis = await writeCoaching(
+      { systemPrompt: SYSTEM_PROMPT_SCOUT, userPrompt, config: llmConfig },
+      { ...scoutingStudy, kind: "scout" },
+      (chunk) => {
         try {
           win?.webContents.send("analyze:stream", chunk, streamId);
         } catch {
           // ignore
         }
-      }),
+      },
+      { db, key: JSON.stringify(["dossier", opponentKey]) },
+      "Investigate this opponent's responses to the player's actions for the next rematch.",
     );
 
     try {
@@ -428,6 +468,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       "dossier",
       String(opponentKey),
       `${detail.opponentTag} Dossier`,
+      dossierVersion(scoutingStudy.revision),
     );
     return analysis;
   });
@@ -464,14 +505,20 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
       }
 
       const llmConfig = resolveLLMConfig();
+      const shortStudy = await readyArchiveStudy(db, "character", character);
       const events = getCharacterEventProfile(character);
       const userPrompt =
         assembleAggregatePrompt(stats, "character", character, { lifetimeGames: getCareerOverview().games }) +
         "\n\nPER-INSTANCE EVENT PROFILE (measured, with sample sizes):\n" +
         JSON.stringify(stripNulls(events));
 
-      const text = await llmQueue.enqueue(() =>
-        callLLM({ systemPrompt: SYSTEM_PROMPT_CHARACTER_BLURB, userPrompt, config: llmConfig }),
+      const text = await writeCoaching(
+        { systemPrompt: SYSTEM_PROMPT_CHARACTER_BLURB, userPrompt, config: llmConfig },
+        shortStudy,
+        undefined,
+        { db, key: JSON.stringify(["character", character]) },
+        undefined,
+        "brief",
       );
 
       const modelUsed = llmConfig.modelId ?? "unknown";
@@ -493,7 +540,7 @@ export function registerAnalysisHandlers(safeHandle: SafeHandleFn): void {
  */
 function buildCareerPromptData(overview: CareerOverview): CareerPromptData {
   const config = loadConfig();
-  const tag = config.targetPlayer || config.connectCode || "the player";
+  const tag = config.connectCode || config.targetPlayer || "the player";
 
   const all = getPatternData({ label: "all games", limit: CAREER_ALL_GAMES_LIMIT });
   const recent = getPatternData({
@@ -601,15 +648,19 @@ async function runCareerAnalysis(force: boolean, streamId?: string): Promise<Car
 
   const llmConfig = resolveLLMConfig();
   const win = getMainWindow();
+  const careerStudy = await readyArchiveStudy(db, "career");
   const userPrompt = assembleCareerPrompt(buildCareerPromptData(overview));
-  const analysis = await llmQueue.enqueue(() =>
-    callLLMStream({ systemPrompt: SYSTEM_PROMPT_CAREER, userPrompt, config: llmConfig }, (chunk) => {
+  const analysis = await writeCoaching(
+    { systemPrompt: SYSTEM_PROMPT_CAREER, userPrompt, config: llmConfig },
+    careerStudy,
+    (chunk) => {
       try {
         win?.webContents.send("analyze:stream", chunk, streamId);
       } catch {
         // ignore
       }
-    }),
+    },
+    { db, key: "career" },
   );
   try {
     win?.webContents.send("analyze:stream-end", streamId);

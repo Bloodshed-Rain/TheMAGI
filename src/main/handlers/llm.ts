@@ -14,10 +14,19 @@ import {
 } from "../../db.js";
 import { callLLM, MODELS, getActiveModelId, getModelLabel, type ProviderId } from "../../llm.js";
 import { llmQueue } from "../../llmQueue.js";
-import { SYSTEM_PROMPT_SESSION, SYSTEM_PROMPT_PRACTICE, SYSTEM_PROMPT_ORACLE } from "../../pipeline/prompt.js";
+import {
+  COACHING_PROMPT_VERSION,
+  SYSTEM_PROMPT_SESSION,
+  SYSTEM_PROMPT_PRACTICE,
+  SYSTEM_PROMPT_ORACLE,
+} from "../../pipeline/prompt.js";
+import { archiveStudy } from "../../coachingArchive.js";
+import { developmentContext, trainingView, type DevelopmentAction } from "../../coachingDevelopment.js";
 import type { SafeHandleFn } from "../ipc.js";
 import { getChatGPTClient } from "../chatgpt";
 import { resolveLLMConfig } from "./analysis.js";
+import { getDb } from "../../db.js";
+import { indexTrainingHistory, readyArchiveStudy, writeCoaching } from "../../investigativeCoaching.js";
 
 interface FetchedModel {
   id: string;
@@ -122,7 +131,27 @@ function buildOracleContext(): string {
   return `Recent games (newest first):\n${lines.join("\n")}`;
 }
 
+function coachingPlayer() {
+  const config = loadConfig();
+  const target = (config.connectCode || config.targetPlayer || "").trim().toLowerCase();
+  if (target.includes("#")) return target;
+  const matches = getDb()
+    .prepare(
+      "SELECT DISTINCT lower(trim(player_connect_code)) code FROM games WHERE lower(trim(player_tag))=? AND player_connect_code LIKE '%#%' LIMIT 2",
+    )
+    .all(target) as { code: string }[];
+  return target && matches.length === 1 ? matches[0]!.code : "";
+}
+
 export function registerLlmHandlers(safeHandle: SafeHandleFn): void {
+  safeHandle("coaching:training", async (_e, action?: DevelopmentAction) => {
+    const player = coachingPlayer();
+    if (!player) return null;
+    const db = getDb();
+    const coverage = action?.type === "discover" ? await indexTrainingHistory(player) : undefined;
+    const result = await trainingView(db, player, action);
+    return result && coverage ? { ...result, coverage } : result;
+  });
   // Fetch OpenRouter models from main process (renderer is blocked by CSP)
   safeHandle("openrouter:models", async () => {
     const res = await fetchWithTimeout("https://openrouter.ai/api/v1/models");
@@ -204,8 +233,10 @@ export function registerLlmHandlers(safeHandle: SafeHandleFn): void {
   // Per-day session report — cached in session_reports table so repeat calls
   // for the same date return instantly without re-spending LLM tokens.
   safeHandle("llm:analyzeSession", async (_e, date: string, force: boolean = false) => {
+    const db = getDb();
+    const cacheKey = (revision: string) => [date, COACHING_PROMPT_VERSION, revision].join("/");
     if (!force) {
-      const cached = getSessionReport(date);
+      const cached = getSessionReport(cacheKey(archiveStudy(db, "day", date).revision));
       if (cached) return cached;
     }
 
@@ -226,17 +257,39 @@ export function registerLlmHandlers(safeHandle: SafeHandleFn): void {
     ].join("\n");
 
     const llmConfig = resolveLLMConfig();
-    const response = await llmQueue.enqueue(() =>
-      callLLM({ systemPrompt: SYSTEM_PROMPT_SESSION, userPrompt: summary, config: llmConfig }),
+    const day = await readyArchiveStudy(db, "day", date);
+    const response = await writeCoaching(
+      { systemPrompt: SYSTEM_PROMPT_SESSION, userPrompt: summary, config: llmConfig },
+      day,
+      undefined,
+      { db, key: "daily" },
+      undefined,
+      "brief",
     );
-    setSessionReport(date, response);
+    setSessionReport(cacheKey(day.revision), response);
     return response;
   });
 
   safeHandle("llm:generatePracticePlan", async (_e, weaknessSummary: string) => {
     const llmConfig = resolveLLMConfig();
+    const player = coachingPlayer();
+    const db = getDb();
+    let training = player ? await trainingView(db, player) : null;
+    if (player && !training?.active && !training?.suggestions.length && !training?.review) {
+      await readyArchiveStudy(db, "career");
+      training = await trainingView(db, player, { type: "discover" });
+    }
+    const trial = training?.active?.finding ?? training?.suggestions[0];
+    const userPrompt = player
+      ? JSON.stringify({
+          primaryTrial: trial,
+          reviewOnly: trial ? undefined : training?.review,
+          development: developmentContext(db, player),
+          background: weaknessSummary.slice(0, 4000),
+        })
+      : weaknessSummary;
     const raw = await llmQueue.enqueue(() =>
-      callLLM({ systemPrompt: SYSTEM_PROMPT_PRACTICE, userPrompt: weaknessSummary, config: llmConfig }),
+      callLLM({ systemPrompt: SYSTEM_PROMPT_PRACTICE, userPrompt, config: llmConfig }),
     );
     let parsed: unknown;
     try {
@@ -269,7 +322,8 @@ export function registerLlmHandlers(safeHandle: SafeHandleFn): void {
     if (!name || drills.length === 0) {
       throw new Error("LLM response missing required fields (name, drills[]).");
     }
-    const cleanSummary = weaknessSummary.trim().slice(0, 4000);
+    const focus = trial ?? training?.review;
+    const cleanSummary = focus ? focus.cue + " · " + focus.experiment : weaknessSummary.trim().slice(0, 4000);
     return insertPracticePlan(name, cleanSummary || null, drills);
   });
 
@@ -298,8 +352,13 @@ export function registerLlmHandlers(safeHandle: SafeHandleFn): void {
     const context = buildOracleContext();
     const userPrompt = `${context}\n\n---\n\n${dialog}\n\nOracle:`;
     const llmConfig = resolveLLMConfig();
-    const response = await llmQueue.enqueue(() =>
-      callLLM({ systemPrompt: SYSTEM_PROMPT_ORACLE, userPrompt, config: llmConfig }),
+    const db = getDb();
+    const response = await writeCoaching(
+      { systemPrompt: SYSTEM_PROMPT_ORACLE, userPrompt, config: llmConfig },
+      { ...(await readyArchiveStudy(db, "career")), kind: "oracle" },
+      undefined,
+      { db, key: "oracle" },
+      cleanText,
     );
     return appendOracleExchange(cleanText, response);
   });

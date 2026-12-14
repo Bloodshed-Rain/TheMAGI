@@ -25,7 +25,7 @@ import { loadConfig } from "../config";
 import { getDb, closeDb } from "../db";
 import { processGame, assembleUserPrompt, SYSTEM_PROMPT } from "../pipeline";
 import { buildCoachingContext } from "../coachingContext";
-import { callLLM } from "../llm";
+import { gameStudy, matchupMemory, writeCoaching } from "../investigativeCoaching";
 import { setAnalysisGenerator } from "../replayAnalyzer";
 import { llmQueue } from "../llmQueue";
 import { parsePool } from "../parsePool";
@@ -204,24 +204,18 @@ app.whenReady().then(() => {
   setAnalysisGenerator(async (filePath: string) => {
     const llmConfig = resolveLLMConfig();
     const config = loadConfig();
-    const configTarget = config.connectCode ?? config.targetPlayer ?? "";
+    const targetTag = config.connectCode || config.targetPlayer || "";
     const result = processGame(filePath, 1);
-    // Use configured target player. Only fall back to guessing if nothing is configured.
-    let targetTag = configTarget;
-    if (!targetTag) {
-      // No target configured — try to pick the first real player, but warn
-      console.warn("[analysisGenerator] No target player configured — guessing from replay data");
-      targetTag =
-        result.gameSummary.players.find((p) => p.tag.toLowerCase() !== "unknown")?.tag ??
-        result.gameSummary.players[0].tag;
-    }
     // Matchup record (background only) + measured recurring patterns for contextual coaching.
     // (A replay already in the DB contributes 1 game to its own history window — negligible.)
     const { background, patterns } = buildCoachingContext([result], targetTag);
     const userPrompt = assembleUserPrompt([result], targetTag, background, patterns);
     // Queue the API call — waits its turn, respects rate limits
-    const analysisText = await llmQueue.enqueue(() =>
-      callLLM({ systemPrompt: SYSTEM_PROMPT, userPrompt, config: llmConfig }),
+    const analysisText = await writeCoaching(
+      { systemPrompt: SYSTEM_PROMPT, userPrompt, config: llmConfig },
+      gameStudy([result], targetTag, getDb()),
+      undefined,
+      matchupMemory(getDb(), [result], targetTag),
     );
     return {
       analysisText,
@@ -229,6 +223,7 @@ app.whenReady().then(() => {
         gameSummary: result.gameSummary,
         derivedInsights: result.derivedInsights,
         highlights: result.highlights,
+        frameEvents: result.frameEvents,
         startAt: result.startAt,
       },
       targetPlayer: targetTag,

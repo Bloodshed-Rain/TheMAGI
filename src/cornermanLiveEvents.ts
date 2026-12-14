@@ -1,3 +1,4 @@
+import { royCounterHits } from "./royCounter";
 import { isKenCombo } from "./kenCombo";
 import { State, type ConversionType, type FramesType, type ItemUpdateType } from "@slippi/slippi-js/node";
 
@@ -36,6 +37,7 @@ import {
 } from "./peachItems";
 
 export type CornermanLiveEventType =
+  | "roy-counter"
   | "ken-combo"
   | "stitch-face"
   | "rare-item"
@@ -255,6 +257,7 @@ export function detectLiveConversionEvents({
 
     const { actor, victim } = match;
     const damage = conversionDamage(conversion);
+    const exactDamage = (conversion.endPercent ?? conversion.currentPercent) - conversion.startPercent;
     const names = moveNames(conversion.moves);
     const actorName = shortActor(actor);
     const victimName = shortActor(victim);
@@ -272,6 +275,27 @@ export function detectLiveConversionEvents({
     };
 
     const candidates: CandidateEvent[] = [];
+
+    if (actor.character === "Roy") {
+      for (const hit of royCounterHits(
+        conversion.moves,
+        conversion.startPercent,
+        conversion.didKill,
+        actor.playerIndex,
+      )) {
+        const { priority: _priority, ...event } = makeConversionEvent({
+          type: "roy-counter",
+          title: "Roy Counter",
+          body: `${actorName} countered ${victimName} for ${Math.round(hit.damage * 100) / 100}%${hit.didKill ? " and took the stock." : "."}`,
+          actor,
+          victim,
+          conversion: { ...conversion, startFrame: hit.frame },
+          importance: hit.didKill ? "high" : "info",
+          priority: 0,
+        });
+        pushOnce(events, seenKeys, event);
+      }
+    }
 
     if (actor.character === "Marth" && isKenCombo(conversion.moves, conversion.didKill)) {
       addCandidate({
@@ -376,7 +400,7 @@ export function detectLiveConversionEvents({
     }
 
     if (actor.character === "Falcon") {
-      if (conversion.didKill && last === MOVE_FAIR && hasAdjacentSequence(conversion.moves, MOVE_DAIR, MOVE_FAIR)) {
+      if (conversion.didKill && last === MOVE_FAIR && conversion.moves.at(-2)?.moveId === MOVE_DAIR) {
         addCandidate({
           type: "stomp-knee",
           title: "Stomp Knee",
@@ -407,7 +431,7 @@ export function detectLiveConversionEvents({
           priority: conversion.didKill ? 102 : 66,
         });
       }
-      if (last === MOVE_FAIR && isOffstageFinish && killPercent < 60) {
+      if (last === MOVE_FAIR && isOffstageFinish && percentAtFinalHit(conversion) < 60) {
         addCandidate({
           type: "fair-gimp",
           title: "Fair Gimp",
@@ -467,7 +491,7 @@ export function detectLiveConversionEvents({
       if (pummels >= 8) {
         addCandidate({
           type: "wobble",
-          title: conversion.didKill ? "Wobble Kill" : "Wobble",
+          title: "Extended Pummel Sequence",
           body: `${actorName} landed ${pummels} pummels${conversion.didKill ? " into a kill" : ""}.`,
           importance: conversion.didKill ? "high" : "info",
           priority: conversion.didKill ? 118 : 82,
@@ -565,8 +589,8 @@ export function detectLiveConversionEvents({
       if (actor.character === "Mario" && spikeKill(conversion, frames, stageId, MOVE_FAIR)) {
         addCandidate({
           type: "spike-kill",
-          title: "Mario Fair Spike",
-          body: `${actorName} spiked ${victimName} with fair at ${killPercent}%.`,
+          title: "Offstage Fair Kill",
+          body: `${actorName} hit ${victimName} offstage with a stock-taking fair at ${killPercent}%.`,
           importance: "high",
           priority: 110,
         });
@@ -604,8 +628,8 @@ export function detectLiveConversionEvents({
     if (spikeKill(conversion, frames, stageId, MOVE_DAIR)) {
       addCandidate({
         type: "spike-kill",
-        title: "Spike Kill",
-        body: `${actorName} spiked ${victimName} with dair at ${killPercent}%.`,
+        title: "Offstage Dair Kill",
+        body: `${actorName} hit ${victimName} offstage with a stock-taking dair at ${killPercent}%.`,
         importance: "high",
         priority: 90,
       });
@@ -626,10 +650,10 @@ export function detectLiveConversionEvents({
     } else if (!conversion.didKill && damage >= HUGE_CONVERSION_DAMAGE) {
       addCandidate({
         type: "huge-conversion",
-        title: damage >= 80 ? "Monster Punish" : "Huge Conversion",
+        title: exactDamage >= 80 ? "Monster Punish" : "Huge Conversion",
         body: `${actorName} dealt ${damage}% in one opening from ${startPercent}%: ${describeSequence(names)}.`,
-        importance: damage >= 80 ? "high" : "info",
-        priority: damage >= 80 ? 72 : 54,
+        importance: exactDamage >= 80 ? "high" : "info",
+        priority: exactDamage >= 80 ? 72 : 54,
       });
     }
 

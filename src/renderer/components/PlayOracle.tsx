@@ -1,17 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useOracleStore } from "../stores/useOracleStore";
 import Markdown from "react-markdown";
 
 export function PlayOracle() {
-  const [messages, setMessages] = useState<Awaited<ReturnType<typeof window.clippi.oracleListMessages>>>([]);
-  const [question, setQuestion] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { messages, draft: question, setDraft: setQuestion, ask, phase, error, load } = useOracleStore();
+  const busy = phase !== "ready";
   useEffect(() => {
-    void window.clippi
-      .oracleListMessages()
-      .then(setMessages)
-      .catch((e) => setError(String(e)));
-  }, []);
+    void load();
+  }, [load]);
   return (
     <div className="play-oracle">
       <div className="play-conversation" aria-live="polite">
@@ -26,26 +22,16 @@ export function PlayOracle() {
         ))}
       </div>
       <form
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (busy || !question.trim()) return;
-          setBusy(true);
-          setError(null);
-          try {
-            const result = await window.clippi.oracleAsk(question.trim());
-            setMessages((previous) => [...previous, result.user, result.assistant]);
-            setQuestion("");
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-          } finally {
-            setBusy(false);
-          }
+          void ask(question);
         }}
       >
         <label className="form-field">
           Ask the Oracle
           <textarea
             rows={3}
+            readOnly={phase === "asking"}
             value={question}
             maxLength={4000}
             onChange={(event) => setQuestion(event.target.value)}
@@ -53,12 +39,17 @@ export function PlayOracle() {
           />
         </label>
         <button className="btn btn-primary" disabled={busy || !question.trim()}>
-          {busy ? "Thinking…" : "Ask MAGI"}
+          {phase === "asking" ? "Thinking…" : "Ask MAGI"}
         </button>
       </form>
       {error && (
         <p role="alert" className="error-text">
           {error}
+          {phase === "unavailable" && (
+            <button className="btn" onClick={() => void load()}>
+              Retry
+            </button>
+          )}
         </p>
       )}
     </div>

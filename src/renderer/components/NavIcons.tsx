@@ -60,19 +60,32 @@ export function PracticeIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function OracleIcon({ size = 18 }: { size?: number }) {
+/** Split orbital rings around a four-point iris. */
+export function OracleIcon({ size = 32 }: { size?: number }) {
   return (
     <svg
+      aria-hidden="true"
+      className="oracle-mark"
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 40 40"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.55"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M12 2l2.39 6.96H22l-6.19 4.5L18.18 20 12 15.67 5.82 20l2.37-6.54L2 8.96h7.61L12 2z" />
+      <g className="oracle-orbit">
+        <path d="M6.2 12A16 16 0 0 1 16 4.5M24 4.5A16 16 0 0 1 33.8 12M6.2 28A16 16 0 0 0 16 35.5M24 35.5A16 16 0 0 0 33.8 28" />
+        <path d="M20 2v4m0 28v4" />
+      </g>
+      <path d="M2 20Q20 0 38 20Q20 40 2 20Z" strokeWidth="2" />
+      <circle cx="20" cy="20" r="9.5" />
+      <path
+        d="M20 12.5C21.3 18 22 18.7 27.5 20C22 21.3 21.3 22 20 27.5C18.7 22 18 21.3 12.5 20C18 18.7 18.7 18 20 12.5Z"
+        stroke="none"
+        fill="currentColor"
+      />
     </svg>
   );
 }

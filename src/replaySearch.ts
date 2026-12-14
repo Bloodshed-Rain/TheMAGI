@@ -1,4 +1,6 @@
 const SEARCH_ALIASES: Record<string, string[]> = {
+  "counter hit": ["roy counter"],
+  "roy counter hit": ["roy counter"],
   ztd: ["zero to death"],
   "0 death": ["zero to death"],
   "0 to death": ["zero to death"],
@@ -15,6 +17,7 @@ const SEARCH_ALIASES: Record<string, string[]> = {
 const COMPOUND_MOVE_PATTERN = /\b(up|down|forward|back|neutral) (smash|air|tilt|throw|b)\b/g;
 
 const SIGNATURE_SEARCH_KEYS: Array<{ phrases: string[]; keys: string[] }> = [
+  { phrases: ["roy counter", "roy counter hit", "counter", "counter hit"], keys: ["counterCount"] },
   { phrases: ["ken combo", "kencombo"], keys: ["kenCombos"] },
   { phrases: ["waveshine", "wave shine"], keys: ["multiShineCombos", "waveshineToUpsmash"] },
   { phrases: ["multi shine", "multishine"], keys: ["multiShineCombos"] },

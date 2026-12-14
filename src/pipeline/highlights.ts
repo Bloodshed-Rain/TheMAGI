@@ -1,3 +1,5 @@
+import { GAME_RESULT_TYPES } from "../highlightFilters";
+import { royCounterHits } from "../royCounter";
 import { isKenCombo } from "../kenCombo";
 import { Frames, type ConversionType, type FramesType } from "@slippi/slippi-js/node";
 
@@ -59,10 +61,7 @@ export interface GameHighlight {
 }
 
 /** Highlights that describe the whole game (no seek target) rather than one conversion. */
-export const GAME_RESULT_HIGHLIGHT_TYPES: readonly string[] = ["four-stock", "jv5", "jv4", "comeback"];
-
-/** Universal (any character) conversion highlights; character-specific ones win the dedupe. */
-const UNIVERSAL_CONVERSION_TYPES: readonly string[] = ["zero-to-death", "spike-kill", "high-damage"];
+export const GAME_RESULT_HIGHLIGHT_TYPES: readonly string[] = [...GAME_RESULT_TYPES];
 
 /** Luigi's Super Jump Punch sweetspot deals 25% fresh; the sourspot deals 1%. */
 const LUIGI_SHORYUKEN_MIN_DAMAGE = 8;
@@ -145,14 +144,14 @@ function detectUniversalHighlights(
       highlights.push({
         ...base,
         type: "spike-kill",
-        label: "Spike Kill",
-        description: `dair spike with ${opponentCharacter} offstage at ${Math.round(percentAtFinalHit(conv))}%`,
+        label: "Offstage Dair Kill",
+        description: `dair into a bottom blast-zone KO with ${opponentCharacter} offstage at ${Math.round(percentAtFinalHit(conv))}%`,
       });
     }
 
     // High-damage conversion: 80%+ in a single opening (non-kill, since kill conversions
     // are usually highlighted by other detectors)
-    if (damage >= 80 && !conv.didKill) {
+    if ((conv.endPercent ?? conv.currentPercent) - conv.startPercent >= 80 && !conv.didKill) {
       highlights.push({
         ...base,
         type: "high-damage",
@@ -204,7 +203,10 @@ function detectGameResultHighlights(
   const player = gameSummary.players[playerIndex]!;
   const opponentIdx = playerIndex === 0 ? 1 : 0;
   const opponent = gameSummary.players[opponentIdx]!;
-  const isWinner = gameSummary.result.winner === player.tag;
+  const isWinner =
+    player.tag === opponent.tag
+      ? gameSummary.result.winnerSlot === playerIndex
+      : gameSummary.result.winner === player.tag;
 
   if (!isWinner) return highlights;
 
@@ -268,6 +270,27 @@ function detectGameResultHighlights(
 
 // ── Character-specific highlight detectors ───────────────────────────
 
+export function royCounterHighlight(
+  hit: ReturnType<typeof royCounterHits>[number],
+  victim: string,
+  stockNumber: number | null = null,
+): GameHighlight {
+  return {
+    type: "roy-counter",
+    label: "Roy Counter",
+    description: `Counter dealt ${Math.round(hit.damage * 100) / 100}% to ${victim}${hit.didKill ? " and took the stock" : ""}`,
+    character: "Roy",
+    victim,
+    startFrame: hit.frame,
+    timestamp: frameToTimestamp(hit.frame),
+    damage: Math.round(hit.damage * 100) / 100,
+    startPercent: Math.round(hit.startPercent * 100) / 100,
+    didKill: hit.didKill,
+    moves: ["Counter"],
+    stockNumber,
+  };
+}
+
 function detectCharacterHighlights(
   character: string,
   conversions: ConversionType[],
@@ -289,7 +312,8 @@ function detectCharacterHighlights(
     const stock = getStockNumber(playerIndex, conv.startFrame, frames);
     const last = lastMoveIdOf(moves);
     const lastMove = moves[moves.length - 1];
-    const killPercent = Math.round(percentAtFinalHit(conv));
+    const finalHitPercent = percentAtFinalHit(conv);
+    const killPercent = Math.round(finalHitPercent);
 
     const base = {
       character,
@@ -304,6 +328,13 @@ function detectCharacterHighlights(
     };
 
     switch (character) {
+      case "Roy": {
+        for (const hit of royCounterHits(moves, conv.startPercent, conv.didKill, playerIndex)) {
+          highlights.push(royCounterHighlight(hit, opponentCharacter, getStockNumber(playerIndex, hit.frame, frames)));
+        }
+        break;
+      }
+
       case "Marth": {
         // Ken Combo: FAIR → FAIR → DAIR, with the final DAIR taking the stock.
         if (isKenCombo(moves, conv.didKill)) {
@@ -315,7 +346,7 @@ function detectCharacterHighlights(
           });
         }
         // Early fsmash kill. Replay data does not distinguish tipper from sourspot.
-        if (last === MOVE_FSMASH && conv.didKill && killPercent < 80) {
+        if (last === MOVE_FSMASH && conv.didKill && finalHitPercent < 80) {
           highlights.push({
             ...base,
             type: "early-fsmash-kill",
@@ -337,7 +368,7 @@ function detectCharacterHighlights(
           });
         }
         // Shine immediately followed by up smash for the kill (wavedash not verified)
-        if (hasAdjacentSequence(moves, MOVE_SHINE, MOVE_USMASH) && conv.didKill && last === MOVE_USMASH) {
+        if (moves.at(-2)?.moveId === MOVE_SHINE && conv.didKill && last === MOVE_USMASH) {
           highlights.push({
             ...base,
             type: "waveshine-upsmash",
@@ -350,8 +381,8 @@ function detectCharacterHighlights(
           highlights.push({
             ...base,
             type: "upthrow-upair",
-            label: "Upthrow Upair",
-            description: `upthrow → upair kill at ${killPercent}%`,
+            label: "Up Throw to Up Air KO",
+            description: `up throw conversion ending in an up air kill at ${killPercent}%`,
           });
         }
         break;
@@ -381,7 +412,7 @@ function detectCharacterHighlights(
 
       case "Falcon": {
         // Stomp immediately followed by the killing knee
-        if (hasAdjacentSequence(moves, MOVE_DAIR, MOVE_FAIR) && conv.didKill && last === MOVE_FAIR) {
+        if (moves.at(-2)?.moveId === MOVE_DAIR && conv.didKill && last === MOVE_FAIR) {
           highlights.push({
             ...base,
             type: "stomp-knee",
@@ -390,7 +421,7 @@ function detectCharacterHighlights(
           });
         }
         // Up air → knee kill
-        if (hasAdjacentSequence(moves, MOVE_UAIR, MOVE_FAIR) && conv.didKill && last === MOVE_FAIR) {
+        if (moves.at(-2)?.moveId === MOVE_UAIR && conv.didKill && last === MOVE_FAIR) {
           highlights.push({
             ...base,
             type: "upair-knee",
@@ -444,7 +475,7 @@ function detectCharacterHighlights(
           });
         }
         // Fair gimp: fair finished the stock with the victim offstage at a low percent
-        if (conv.didKill && last === MOVE_FAIR && killPercent < 60 && isOffstageKill(conv, frames, stageId)) {
+        if (conv.didKill && last === MOVE_FAIR && finalHitPercent < 60 && isOffstageKill(conv, frames, stageId)) {
           highlights.push({
             ...base,
             type: "fair-gimp",
@@ -457,7 +488,7 @@ function detectCharacterHighlights(
 
       case "Peach": {
         // Downsmash kill at low percent
-        if (conv.didKill && last === MOVE_DSMASH && killPercent < 50) {
+        if (conv.didKill && last === MOVE_DSMASH && finalHitPercent < 50) {
           highlights.push({
             ...base,
             type: "dsmash-kill",
@@ -473,7 +504,7 @@ function detectCharacterHighlights(
         // Extended grab: 8+ pummel records in one conversion
         const pummels = countMoveId(moves, MOVE_PUMMEL);
         if (pummels >= 8) {
-          const label = conv.didKill ? "Wobble Kill" : "Wobble";
+          const label = "Extended Pummel Sequence";
           highlights.push({
             ...base,
             type: "wobble",
@@ -613,32 +644,6 @@ export function detectHighlights(
     ),
   );
 
-  // Deduplicate: if a conversion produced both a universal and character-specific highlight,
-  // prefer the character-specific one (more descriptive). Dedupe by startFrame + type prefix.
-  const isGameResult = (t: string): boolean => GAME_RESULT_HIGHLIGHT_TYPES.includes(t);
-  const isUniversal = (t: string): boolean => UNIVERSAL_CONVERSION_TYPES.includes(t) || isGameResult(t);
-  const charSpecific = highlights.filter((h) => !isUniversal(h.type));
-  const universal = highlights.filter((h) => isUniversal(h.type));
-
-  const seen = new Set<number>();
-  const deduped: GameHighlight[] = [];
-
-  // Character-specific always included
-  for (const h of charSpecific) {
-    seen.add(h.startFrame);
-    deduped.push(h);
-  }
-
-  // Universal included only if no character-specific highlight at same frame;
-  // game-result highlights and zero-to-deaths are always notable.
-  for (const h of universal) {
-    if (isGameResult(h.type) || h.type === "zero-to-death" || !seen.has(h.startFrame)) {
-      deduped.push(h);
-    }
-  }
-
-  // Sort by timestamp (frame order)
-  deduped.sort((a, b) => a.startFrame - b.startFrame);
-
-  return deduped;
+  // A single conversion can qualify for several independent filters.
+  return highlights.sort((a, b) => a.startFrame - b.startFrame);
 }

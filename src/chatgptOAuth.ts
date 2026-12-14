@@ -142,9 +142,9 @@ export async function readChatGPTResponse(response: Response, onChunk: (chunk: s
         event(buffer.slice(0, boundary.index));
         buffer = buffer.slice(boundary.index + boundary[0].length);
       }
-      if (chunk.done) break;
+      if (chunk.done || completed) break;
     }
-    if (buffer.trim()) event(buffer);
+    if (!completed && buffer.trim()) event(buffer);
     if (!completed) throw new Error("ChatGPT disconnected before completing the analysis. Try again.");
     if (!text.trim()) throw new Error("ChatGPT completed without analysis text. Try another model.");
     return text;
@@ -435,7 +435,15 @@ export class ChatGPTClient {
         }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]),
       });
-      return await readChatGPTResponse(response, onChunk);
+      try {
+        return await readChatGPTResponse(response, onChunk);
+      } catch (error) {
+        if (error instanceof Error && error.name === "TimeoutError")
+          throw new Error("ChatGPT took longer than two minutes to finish the analysis. Try again.");
+        if (error instanceof TypeError && /terminated|fetch failed|network error/i.test(error.message))
+          throw new Error("The ChatGPT connection dropped during analysis. No partial report was saved. Try again.");
+        throw error;
+      }
     } finally {
       this.inFlight.delete(controller);
     }

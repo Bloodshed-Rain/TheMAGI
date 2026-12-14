@@ -3279,21 +3279,27 @@ body[data-theme="liquid"] .liquid-shell .nav-item.active {
    TweaksPanel (Task 15)
    ════════════════════════════════════════════════════════════════ */
 
+.sidebar-tools {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sidebar-tools .sidebar-search-hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+}
 .tweaks-toggle-btn {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  border: 1px solid var(--border-muted);
-  color: var(--text);
+  width: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
   cursor: pointer;
   display: grid;
   place-items: center;
-  z-index: 999;
-  box-shadow: var(--shadow-md);
 }
 .tweaks-toggle-btn:hover {
   background: var(--surface-3);
@@ -3317,7 +3323,9 @@ body[data-theme="liquid"] .tweaks-toggle-btn {
 .tweaks-panel {
   position: fixed;
   bottom: 24px;
-  right: 24px;
+  left: 248px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
   width: 300px;
   background: var(--surface-1);
   border: 1px solid var(--border-muted);
@@ -3452,40 +3460,14 @@ body[data-theme="liquid"] .tweaks-chip.active {
 }
 .library-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
-.library-search-suggestions {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.library-search-suggestion {
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: rgba(var(--accent-rgb), 0.05);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 10px;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.library-search-suggestion:hover,
-.library-search-suggestion:focus-visible {
-  border-color: rgba(var(--accent-rgb), 0.55);
-  background: rgba(var(--accent-rgb), 0.12);
-  color: var(--text);
-  outline: none;
+@media (max-width: 920px) {
+  .library-filter-grid {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  }
 }
 
 .library-search-matches {
@@ -3532,7 +3514,6 @@ body[data-theme="liquid"] .tweaks-chip.active {
   border-color: color-mix(in srgb, var(--loss) 38%, transparent);
 }
 
-.library-search-match-more,
 .library-search-game-match {
   color: var(--text-muted);
   font-size: 10px;
@@ -4429,63 +4410,4 @@ body[data-theme="liquid"] .tweaks-chip.active {
   align-items: start;
   gap: 10px;
   cursor: pointer;
-}
-
-.oracle-scroll {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-right: 8px;
-}
-.oracle-row {
-  display: flex;
-  gap: 12px;
-  align-items: start;
-}
-.oracle-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.oracle-avatar-assistant {
-  background: var(--accent-muted);
-  color: var(--accent);
-}
-.oracle-avatar-user {
-  background: var(--surface-3);
-  color: var(--text);
-}
-.oracle-body {
-  flex: 1;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-}
-.oracle-body p:first-child {
-  margin-top: 0;
-}
-.oracle-input-row {
-  display: flex;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.oracle-input {
-  flex: 1;
-  padding: 10px 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-muted);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13px;
 }

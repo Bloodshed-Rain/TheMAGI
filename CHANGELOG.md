@@ -1,5 +1,17 @@
 # Release notes
 
+## 1.19.0 — 2026-12-14
+
+MAGI now looks for decisions that keep costing you in specific situations. A report can compare options, link to the replay moments behind the comparison, and point out when the situations differed enough to make a switch questionable.
+
+- Open **Practice → Find patterns in my replays** to scan older games locally. You can review clips and choose an experiment without connecting an AI provider.
+- Track the next 20 matching decisions from Practice or the Dashboard. MAGI checks both the choice you are trying to change and the outcome across all choices in that situation.
+- Set your preferred name, coaching tone and goal. Optional AI reports use the selected scope, measured comparisons and previous reviews where relevant.
+- Open Oracle from across the app and filter the Library by supported highlights, including Roy counters.
+- Improve replay identity checks and handling of unavailable replay files. Older games need their original replay files for full decision context.
+
+Early comparisons are questions to test. MAGI leaves peer benchmarks off until a suitable skill-matched dataset is available.
+
 ## 1.18.0 — 2026-12-01
 
 - Replace Pollinations with the OpenRouter Free Models Router. Existing Pollinations selections move to OpenRouter and require an OpenRouter API key.

@@ -8,6 +8,7 @@ vi.mock("chokidar", () => ({ default: { watch: mocks.watch } }));
 vi.mock("../src/importer", () => ({ importReplay: mocks.importReplay }));
 vi.mock("../src/db", () => ({ closeDb: vi.fn() }));
 import { watchReplays } from "../src/watcher";
+import { ReplayNotReadyError } from "../src/replayRecording";
 
 let directory: string;
 let source: EventEmitter & { close: ReturnType<typeof vi.fn> };
@@ -37,6 +38,30 @@ afterEach(() => {
 });
 
 describe("replay watcher lifecycle", () => {
+  it("retries partial recordings on change and publishes the completed game once", async () => {
+    const onImport = vi.fn();
+    const onError = vi.fn();
+    const watcher = watchReplays({
+      replayFolder: directory,
+      targetPlayer: "ME#1",
+      importExisting: false,
+      onImport,
+      onError,
+    });
+    const file = path.join(directory, "game.slp");
+    source.emit("add", file);
+    reject(new ReplayNotReadyError());
+    await flush();
+    expect(onImport).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    source.emit("change", file);
+    resolve({ skipped: false, gameId: 8 });
+    await flush();
+    source.emit("change", file);
+    expect(mocks.importReplay).toHaveBeenCalledTimes(2);
+    expect(onImport).toHaveBeenCalledOnce();
+    watcher.close();
+  });
   it("does not send a late import into a restarted live session", async () => {
     const onImport = vi.fn();
     const watcher = watchReplays({ replayFolder: directory, targetPlayer: "FOX#1", importExisting: false, onImport });

@@ -242,6 +242,35 @@ describe("ChatGPT analysis sessions", () => {
 });
 
 describe("ChatGPT response completion", () => {
+  it("returns on a completed event even when the connection stays open", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            'data: {"type":"response.output_text.delta","delta":"Done"}\n\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+          ),
+        );
+      },
+      cancel,
+    });
+    await expect(readChatGPTResponse(new Response(body), () => {})).resolves.toBe("Done");
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("explains an interrupted stream and never retries a submitted report", async () => {
+    const h = harness();
+    await h.client.signIn();
+    h.request.mockClear();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError("terminated"));
+      },
+    });
+    h.request.mockResolvedValueOnce(new Response(body));
+    await expect(h.client.analyze("coach", "game", "model")).rejects.toThrow("connection dropped");
+    expect(h.request).toHaveBeenCalledOnce();
+  });
   it("rejects a truncated stream despite partial text", async () => {
     await expect(
       readChatGPTResponse(events([{ type: "response.output_text.delta", delta: "Partial advice" }]), () => {}),

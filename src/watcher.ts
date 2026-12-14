@@ -2,6 +2,7 @@ import chokidar from "chokidar";
 import fs from "fs";
 import path from "path";
 import { importReplay } from "./importer";
+import { ReplayNotReadyError } from "./replayRecording";
 import { closeDb } from "./db";
 import { resolveTarget, resolveReplayFolder } from "./config";
 import type { GameResult } from "./pipeline";
@@ -48,6 +49,7 @@ export function watchReplays(options: WatcherOptions): { close: () => void } {
 
   let gameCount = 0;
   let closed = false;
+  const recording = new Set<string>();
 
   // Import existing replays first
   if (importExisting) {
@@ -77,6 +79,10 @@ export function watchReplays(options: WatcherOptions): { close: () => void } {
               gameResult: result.gameResult,
             });
           } catch (err) {
+            if (err instanceof ReplayNotReadyError) {
+              recording.add(filePath);
+              continue;
+            }
             const error = err instanceof Error ? err : new Error(String(err));
             console.error(`[error] ${path.basename(filePath)}: ${error.message}`);
             if (!closed) onError?.(error, filePath);
@@ -101,7 +107,7 @@ export function watchReplays(options: WatcherOptions): { close: () => void } {
     },
   });
 
-  watcher.on("add", async (absolutePath) => {
+  const importWhenReady = async (absolutePath: string) => {
     if (closed || !absolutePath.toLowerCase().endsWith(".slp")) return;
     gameCount++;
 
@@ -123,11 +129,21 @@ export function watchReplays(options: WatcherOptions): { close: () => void } {
         gameResult: result.gameResult,
       });
     } catch (err) {
+      if (err instanceof ReplayNotReadyError) {
+        recording.add(absolutePath);
+        return;
+      }
       const error = err instanceof Error ? err : new Error(String(err));
       console.error(`[error] Failed to import ${path.basename(absolutePath)}: ${error.message}`);
       if (!closed) onError?.(error, absolutePath);
     }
+  };
+
+  watcher.on("add", importWhenReady);
+  watcher.on("change", (filePath) => {
+    if (recording.delete(filePath)) void importWhenReady(filePath);
   });
+  watcher.on("unlink", (filePath) => recording.delete(filePath));
 
   watcher.on("error", (err: unknown) => {
     if (closed) return;

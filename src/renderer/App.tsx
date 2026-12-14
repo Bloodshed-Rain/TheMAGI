@@ -31,12 +31,12 @@ import {
   SettingsIcon,
   LibraryIcon,
   PracticeIcon,
-  OracleIcon,
   RivalsIcon,
   CornermanIcon,
 } from "./components/NavIcons";
 import { LiquidShell, type NavItem as LiquidNavItem } from "./components/LiquidShell";
-import { TweaksPanel } from "./components/TweaksPanel";
+import { OracleButton, OracleDock } from "./components/OracleDock";
+import { useOracleStore } from "./stores/useOracleStore";
 import { useGlobalStore, type Density } from "./stores/useGlobalStore";
 import { useReplayPlayerStore } from "./stores/useReplayPlayerStore";
 import { useOverallRecord } from "./hooks/queries";
@@ -71,7 +71,6 @@ const ANALYZE_ITEMS: NavItem[] = [
   { id: "rivals", label: "Rivals", path: "/rivals", Icon: RivalsIcon },
   { id: "cornerman", label: "Cornerman", path: "/cornerman", Icon: CornermanIcon },
   { id: "practice", label: "Practice", path: "/practice", Icon: PracticeIcon },
-  { id: "oracle", label: "MAGI Oracle", path: "/oracle", Icon: OracleIcon },
 ];
 
 const SYSTEM_ITEMS: NavItem[] = [
@@ -99,6 +98,7 @@ export function App() {
   const setGamesCount = useGlobalStore((state) => state.setGamesCount);
   const refreshKey = useGlobalStore((state) => state.refreshKey);
   const triggerRefresh = useGlobalStore((state) => state.triggerRefresh);
+  const oracleOpen = useOracleStore((state) => state.open);
   const replayPlayerOpen = useReplayPlayerStore((state) => state.open);
   const { data: record, refetch: refetchRecord } = useOverallRecord();
 
@@ -199,7 +199,7 @@ export function App() {
           <Route path="/rivals" element={<Rivals refreshKey={refreshKey} />} />
           <Route path="/cornerman" element={<Cornerman refreshKey={refreshKey} />} />
           <Route path="/practice" element={<Practice refreshKey={refreshKey} />} />
-          <Route path="/oracle" element={<Oracle refreshKey={refreshKey} />} />
+          <Route path="/oracle" element={<Oracle />} />
           <Route path="/overlay" element={<Navigate to="/play" replace />} />
           <Route path="/setup" element={<SetupWizard onImport={triggerRefresh} />} />
           <Route path="/settings" element={<Settings onImport={triggerRefresh} />} />
@@ -226,7 +226,18 @@ export function App() {
 
   return (
     <>
-      <CommandPaletteHost navigateTo={(page) => navigate(`/${page}`)} onImport={handleCommandImport} />
+      <CommandPaletteHost
+        navigateTo={(page) => {
+          if (page === "oracle") {
+            if (location.pathname === "/oracle" || oracleOpen) {
+              document.querySelector<HTMLTextAreaElement>(".oracle-input")?.focus({ preventScroll: true });
+            } else {
+              useOracleStore.getState().setOpen(true);
+            }
+          } else navigate("/" + page);
+        }}
+        onImport={handleCommandImport}
+      />
       <LiquidShell
         analyzeItems={ANALYZE_ITEMS}
         systemItems={SYSTEM_ITEMS}
@@ -237,7 +248,7 @@ export function App() {
       >
         {routes}
       </LiquidShell>
-      <TweaksPanel />
+      {location.pathname !== "/oracle" && (oracleOpen ? <OracleDock /> : <OracleButton />)}
       {replayPlayerOpen && (
         <Suspense fallback={null}>
           <ReplayPlayer />
@@ -299,7 +310,11 @@ function CommandPaletteHost({ navigateTo, onImport }: { navigateTo: (page: Page)
         if (e.key === "0") num = 10;
         if (num >= 1 && num <= pages.length) {
           e.preventDefault();
-          navigateTo(pages[num - 1]!);
+          const page = pages[num - 1]!;
+          const oracle = useOracleStore.getState();
+          if (page === "oracle" && e.repeat) return;
+          if (page === "oracle" && oracle.open) oracle.setOpen(false);
+          else navigateTo(page);
         }
       }
     };

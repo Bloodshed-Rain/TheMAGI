@@ -3,11 +3,12 @@ import path from "path";
 import { CONFIG_PATH } from "../config";
 import { ChatGPTClient, type ChatGPTStore } from "../chatgptOAuth";
 import { verifyChatGPTIdentity } from "../chatgptIdentity";
+import { chatGPTTransport } from "../chatgptTransport";
 
 let client: ChatGPTClient | null = null;
 export function getChatGPTClient(): ChatGPTClient {
   if (client) return client;
-  const { safeStorage, shell } = require("electron") as typeof import("electron");
+  const { safeStorage, shell, net } = require("electron") as typeof import("electron");
   if (!safeStorage)
     throw new Error(
       "ChatGPT sign-in is available inside the MAGI desktop app. Use another provider for standalone Node CLI analysis.",
@@ -20,6 +21,9 @@ export function getChatGPTClient(): ChatGPTClient {
     )
       throw new Error("Secure OS credential storage is unavailable. ChatGPT sign-in requires protected local storage.");
   };
+  const request = chatGPTTransport(fetch, (input, init) =>
+    net.fetch(String(input), { ...init, bypassCustomProtocolHandlers: true }),
+  );
   client = new ChatGPTClient({
     read: () => {
       requireEncryption();
@@ -41,7 +45,8 @@ export function getChatGPTClient(): ChatGPTClient {
       }
     },
     openBrowser: (url) => shell.openExternal(url),
-    verifyIdentity: verifyChatGPTIdentity,
+    fetch: request,
+    verifyIdentity: (token, clientId, nonce) => verifyChatGPTIdentity(token, clientId, nonce, request),
   });
   return client;
 }

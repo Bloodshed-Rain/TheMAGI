@@ -16,6 +16,7 @@ export type PlayInputEvent =
 export function identifyPlayInputPlayer(settings: GameStartType, target: string | null): number | null {
   const matched = target ? matchTargetPlayerIndex(settings, target) : null;
   if (matched !== null) return matched;
+  if (settings.players.some((player) => player.type !== 3 && player.connectCode)) return null;
   const humans = settings.players.filter((player) => player.type === 0);
   return humans.length === 1 ? humans[0]!.playerIndex : null;
 }

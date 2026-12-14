@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import type { FramesType } from "@slippi/slippi-js/node";
 import { detectHighlights, maxStockDeficit } from "../src/pipeline/highlights";
+import { detectSignatureStats, countSpecialHits } from "../src/pipeline/signatureStats";
+import { detectLiveConversionEvents } from "../src/cornermanLiveEvents";
+import { HIGHLIGHT_FILTERS } from "../src/highlightFilters";
+import { buildReplaySignatureSearchKeys } from "../src/replaySearch";
+import { frameToTimestamp } from "../src/pipeline/helpers";
 import type { GameSummary } from "../src/pipeline/types";
 import { conversion, denseFrames, framesWithPosts, move } from "./helpers/syntheticFrames";
 
@@ -113,6 +118,107 @@ describe("game-result highlights", () => {
 });
 
 describe("character highlights", () => {
+  it("indexes each damaging Roy Counter at its hit frame, including on nonstandard ports", () => {
+    const landed = conversion({
+      playerIndex: 2,
+      lastHitBy: 3,
+      didKill: true,
+      moves: [move(2, 110, 3, 3), move(21, 145, 9, 3), move(21, 240, 13, 3)],
+    });
+    const frames = framesWithPosts({});
+    const detected = detectHighlights(summary("Roy"), [landed], frames, BF, 0, 3, 2);
+    expect(detected).toMatchObject([
+      { type: "roy-counter", startFrame: 145, startPercent: 33, damage: 9, didKill: false },
+      { type: "roy-counter", startFrame: 240, startPercent: 42, damage: 13, didKill: true },
+    ]);
+    const stats = detectSignatureStats({
+      character: "Roy",
+      playerIndex: 3,
+      opponentIndex: 2,
+      frames,
+      stageId: BF,
+      lastFrame: 400,
+      myConversions: [landed],
+      specialHits: countSpecialHits([landed]),
+      turnipPullStats: null,
+      kenComboStats: null,
+    });
+    expect(stats).toMatchObject({ counterCount: 2 });
+    const players = [
+      { playerIndex: 3, character: "Roy", tag: "Me", connectCode: "ME#1", isTarget: true },
+      { playerIndex: 2, character: "Fox", tag: "Them", connectCode: "FOX#2", isTarget: false },
+    ];
+    const input = { conversions: [landed], players, seenKeys: new Set<string>() };
+    const counters = detectLiveConversionEvents(input).filter((event) => event.type === "roy-counter");
+    expect(counters.map((event) => event.timestamp)).toEqual([145, 240].map(frameToTimestamp));
+    expect(detectLiveConversionEvents(input)).toEqual([]);
+  });
+
+  it("rejects opponent, non-Roy, zero damage and missing-hit records", () => {
+    const invalid = [
+      conversion({ playerIndex: 0, moves: [move(21, 135, 12, 1)] }),
+      conversion({ moves: [move(21, 135, 12, 1)] }),
+      conversion({ moves: [move(21, 135, 0)] }),
+      conversion({ moves: [] }),
+    ];
+    expect(detectHighlights(summary("Roy"), invalid, {}, BF, 0)).toEqual([]);
+    const downB = conversion({ moves: [move(21, 145)] });
+    expect(detectHighlights(summary("Marth"), [downB], {}, BF, 0)).toEqual([]);
+  });
+
+  it("keeps universal and character tags on the same opening and checks exact damage", () => {
+    const moves = [move(17, 100), move(21, 130), move(17, 170)];
+    const combo = conversion({ moves, startPercent: 0, endPercent: 80 });
+    expect(types(detectHighlights(summary("Falco"), [combo], {}, BF, 0)).sort()).toEqual([
+      "high-damage",
+      "pillar-combo",
+    ]);
+    expect(types(detectHighlights(summary("Falco"), [{ ...combo, endPercent: 79.9 }], {}, BF, 0))).toEqual([
+      "pillar-combo",
+    ]);
+    const kill = conversion({ moves: [move(14, 100), move(14, 140), move(17, 170)], startPercent: 0, didKill: true });
+    expect(types(detectHighlights(summary("Marth"), [kill], spikeFrames(170, 300), BF, 0)).sort()).toEqual([
+      "ken-combo",
+      "spike-kill",
+      "zero-to-death",
+    ]);
+  });
+
+  it("does not attribute a later KO to an earlier shine up smash or stomp knee", () => {
+    for (const [character, first, last] of [
+      ["Fox", 21, 11],
+      ["Falcon", 17, 14],
+      ["Falcon", 16, 14],
+    ] as const) {
+      const combo = conversion({
+        didKill: true,
+        moves: [move(first, 100), move(last, 130), move(2, 175), move(last, 210)],
+      });
+      expect(detectHighlights(summary(character), [combo], {}, BF, 0)).toEqual([]);
+    }
+  });
+
+  it("makes searchable techniques selectable and gives each filter a unique id", () => {
+    const keys = new Set(HIGHLIGHT_FILTERS.map((item) => item.stat));
+    for (const term of [
+      "Roy Counters",
+      "Ken Combo",
+      "waveshines",
+      "pillar",
+      "stomp knee",
+      "tech chase",
+      "chain grab",
+      "Rest",
+      "wobble",
+      "shine spike",
+    ]) {
+      const matches = buildReplaySignatureSearchKeys(term);
+      expect(matches.length).toBeGreaterThan(0);
+      for (const key of matches) expect(keys.has(key)).toBe(true);
+    }
+    expect(new Set(HIGHLIGHT_FILTERS.map((item) => item.id)).size).toBe(HIGHLIGHT_FILTERS.length);
+  });
+
   it("Marth: early fsmash kill uses the percent at the final hit and never claims a tipper", () => {
     const frames = framesWithPosts({});
     const early = conversion({

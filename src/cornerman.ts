@@ -1,4 +1,5 @@
-import { findPlayerIdx, classifyGameResult, type GameResult } from "./pipeline";
+import { matchPlayerSlot } from "./pipeline/playerIdentity";
+import { classifyGameResult, type GameResult } from "./pipeline";
 
 /** Max gap between games of the same set — mirrors detect-sets.ts MAX_GAP_MS */
 export const SET_GAP_MS = 30 * 60 * 1000;
@@ -27,19 +28,6 @@ export interface AdvanceOutcome {
   isNewSet: boolean;
 }
 
-/** Mirror of the importer's result logic (shared classifier) */
-function gameResultFor(gr: GameResult, targetTag: string): "win" | "loss" | "draw" {
-  const idx = findPlayerIdx(gr.gameSummary, targetTag);
-  const oppIdx = idx === 0 ? 1 : 0;
-  return classifyGameResult(
-    gr.gameSummary.result,
-    gr.gameSummary.players[idx].tag,
-    gr.gameSummary.players[oppIdx].tag,
-    idx,
-    gr.gameSummary.duration,
-  );
-}
-
 /**
  * Advance the live-set state with a freshly imported game.
  * Pure: no clock access — callers pass `arrivedAtMs` (Date.now() in the handler).
@@ -53,7 +41,8 @@ export function advanceLiveSet(
 ): AdvanceOutcome | null {
   if (gameResult.gameSummary.duration < MIN_GAME_SECONDS) return null;
 
-  const idx = findPlayerIdx(gameResult.gameSummary, targetTag);
+  const idx = matchPlayerSlot(gameResult.gameSummary, targetTag);
+  if (idx === null) return null;
   const oppIdx = idx === 0 ? 1 : 0;
   const opponent = gameResult.gameSummary.players[oppIdx];
   const opponentKey = opponent.connectCode || opponent.tag;
@@ -64,7 +53,13 @@ export function advanceLiveSet(
   const entry: LiveSetGame = {
     gameResult,
     startedAtMs,
-    result: gameResultFor(gameResult, targetTag),
+    result: classifyGameResult(
+      gameResult.gameSummary.result,
+      gameResult.gameSummary.players[idx].tag,
+      opponent.tag,
+      idx,
+      gameResult.gameSummary.duration,
+    ),
   };
 
   const lastGame = prev?.games[prev.games.length - 1];

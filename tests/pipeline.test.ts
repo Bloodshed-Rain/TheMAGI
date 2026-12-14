@@ -83,12 +83,11 @@ describe("findPlayerIdx", () => {
     expect(idx).toBe(0);
   });
 
-  it("returns 0 as fallback for unknown tag", () => {
+  it("refuses to guess for an unknown tag", () => {
     const filePath = getTestReplay();
     const { gameSummary } = processGame(filePath, 1);
 
-    const idx = findPlayerIdx(gameSummary, "NONEXISTENT_PLAYER_TAG_XYZ");
-    expect(idx).toBe(0);
+    expect(() => findPlayerIdx(gameSummary, "NONEXISTENT_PLAYER_TAG_XYZ")).toThrow(/unique player match/);
   });
 });
 

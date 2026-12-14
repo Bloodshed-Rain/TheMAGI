@@ -1,3 +1,4 @@
+import { isRoyCounterHit } from "../royCounter";
 import { State, Frames, type FramesType, type ConversionType } from "@slippi/slippi-js/node";
 
 import type { CharacterSignatureStats, TurnipPullStats, KenComboStats } from "./types.js";
@@ -678,7 +679,10 @@ export function detectSignatureStats(input: SignatureStatInput): CharacterSignat
         character: "Roy",
         fsmashKills: killsEndingWith(MOVE_FSMASH),
         blazerKills: killsEndingWith(MOVE_UP_B),
-        counterCount: specialHits.downB,
+        counterCount: myConversions.reduce(
+          (sum, c) => sum + c.moves.filter((hit) => isRoyCounterHit(hit, playerIndex)).length,
+          0,
+        ),
         chainGrabs,
         dtiltConversions,
       };

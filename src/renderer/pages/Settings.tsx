@@ -366,6 +366,8 @@ export function Settings({ onImport }: SettingsProps) {
       // Strip the redacted apiKeys map (booleans) so saveConfig never overwrites
       // real keys with `true`.
       const payload: Record<string, unknown> = { ...config };
+      payload.connectCode = config.connectCode?.trim() || null;
+      payload.targetPlayer = config.targetPlayer?.trim() || null;
       delete payload.apiKeys;
       // Don't clobber theme/density chosen via Tweaks/Appearance with the
       // stale values captured at mount — those persist through their own setters.
@@ -449,8 +451,9 @@ export function Settings({ onImport }: SettingsProps) {
   };
 
   const handleImport = async () => {
-    if (!config.replayFolder || !config.targetPlayer) {
-      setImportStatus("Set replay folder and player tag first.");
+    const target = config.connectCode?.trim() || config.targetPlayer?.trim();
+    if (!config.replayFolder || !target) {
+      setImportStatus("Set a replay folder and your Slippi connect code or exact tag first.");
       return;
     }
     setImporting(true);
@@ -459,10 +462,7 @@ export function Settings({ onImport }: SettingsProps) {
     setShowErrorDetails(false);
     setImportStatus("Scanning for replays...");
     try {
-      const result = (await window.clippi.importFolder(
-        config.replayFolder,
-        config.connectCode || config.targetPlayer,
-      )) as {
+      const result = (await window.clippi.importFolder(config.replayFolder, target)) as {
         imported: number;
         skipped: number;
         errors: number;
@@ -489,11 +489,15 @@ export function Settings({ onImport }: SettingsProps) {
       }
 
       onImport();
-      // Persist the folder/tag that produced a successful import so they survive
+      // Persist the folder and identity that produced a successful import so they survive
       // even if the user never clicks Save. Fire-and-forget so a save failure
       // doesn't get reported as an import failure.
       window.clippi
-        .saveConfig({ replayFolder: config.replayFolder, targetPlayer: config.targetPlayer })
+        .saveConfig({
+          replayFolder: config.replayFolder,
+          targetPlayer: config.targetPlayer?.trim() || null,
+          connectCode: config.connectCode?.trim() || null,
+        })
         .catch(() => {});
     } catch (err: unknown) {
       setImportProgress(null);
@@ -510,11 +514,12 @@ export function Settings({ onImport }: SettingsProps) {
         setWatcherActive(false);
         setImportStatus("Watcher stopped.");
       } else {
-        if (!config.replayFolder || !config.targetPlayer) {
-          setImportStatus("Set replay folder and player tag first.");
+        const target = config.connectCode?.trim() || config.targetPlayer?.trim();
+        if (!config.replayFolder || !target) {
+          setImportStatus("Set a replay folder and your Slippi connect code or exact tag first.");
           return;
         }
-        await window.clippi.startWatcher(config.replayFolder, config.connectCode ?? config.targetPlayer);
+        await window.clippi.startWatcher(config.replayFolder, target);
         setWatching(true);
         setWatcherActive(true);
         setImportStatus("Watching for new replays...");
@@ -622,6 +627,7 @@ export function Settings({ onImport }: SettingsProps) {
                     onChange={(e) => setConfig({ ...config, connectCode: e.target.value || null })}
                     placeholder="TAG#123"
                   />
+                  <p>MAGI checks the full code, including the number. Leave it blank to match by exact tag instead.</p>
                 </div>
               </Card>
             )}

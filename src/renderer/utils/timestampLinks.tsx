@@ -67,6 +67,7 @@ export function makeTimestampComponents(replayPath: string, onSeek?: (frame: num
       return <code>{children}</code>;
     },
     a: ({ href, children }) => {
+      if (href && /^#\/game\/\d+\?frame=-?\d+$/.test(href)) return <a href={href}>{children}</a>;
       return (
         <a href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.preventDefault()}>
           {children}

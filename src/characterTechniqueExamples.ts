@@ -9,6 +9,7 @@ import { hasTechniqueMatcher } from "./techniqueClips";
  * conversions table existed.
  */
 export const TECHNIQUE_HIGHLIGHTS: Record<string, string[]> = {
+  counterCount: ["roy-counter"],
   kenCombos: ["ken-combo"],
   waveshineToUpsmash: ["waveshine-upsmash"],
   upthrowUpairs: ["upthrow-upair"],
@@ -82,7 +83,7 @@ export const TECHNIQUE_EXPLANATIONS: Record<string, string> = {
   gentlemanCount: "Third jabs performed (the gentleman).",
   restKills: "Rests that were the final hit and took the stock.",
   restAttempts: "Combos in which rest connected.",
-  wobbles: "Combos with eight or more pummel records in one grab.",
+  wobbles: "Combos with eight or more pummel records in one conversion. A wobble is unverified.",
   desyncs: "Stretches where Nana attacked while Popo was not in the same attack. Heuristic.",
   floatAerials: "Aerials started while floating.",
   floatCancelAerials: "Float aerials that landed before the animation ended (float cancels).",

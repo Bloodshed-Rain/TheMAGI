@@ -133,6 +133,11 @@ export function processGame(
     duration: framesToSeconds(lastFrame - Frames.FIRST_PLAYABLE),
     result: {
       winner: winnerTag,
+      ...(winnerIndex === p0Index
+        ? { winnerSlot: 0 as const }
+        : winnerIndex === p1Index
+          ? { winnerSlot: 1 as const }
+          : {}),
       endMethod: endMethodString(gameEnd),
       finalStocks,
       finalPercents,

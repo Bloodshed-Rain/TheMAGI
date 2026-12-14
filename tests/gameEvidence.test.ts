@@ -123,7 +123,7 @@ describe("openings", () => {
       `[0:05] ${tag} opened with dash attack (won neutral), opponent at 10% — 1 hit for 11%: dash attack`,
       `[0:07] ${tag} opened with dsmash (won neutral), opponent at 21% — 1 hit for 14%: dsmash`,
       `[0:10] ${opponent} opened with bair (won neutral), opponent at 0% — 1 hit for 11%: bair`,
-      `[0:10] ${tag} opened with dsmash (hit back while the opponent's own punish was still going), opponent at 35% — 3 hits for 41%: dsmash, fthrow, dash attack`,
+      `[0:10] ${tag} opened with dsmash (hit back while the opponent's own punish was still going), opponent at 35% — 4 hits for 41%: dsmash, fthrow, dash attack`,
       `[0:20] ${tag} opened with dash attack (won neutral), opponent at 76% — 6 hits for 46%: dash attack, pummel, fthrow, turnip, dsmash, dash attack`,
       `[0:39] ${opponent} opened with getup attack (hit back while the opponent's own punish was still going), opponent at 11% — 1 hit for 5%: getup attack`,
       `[0:43] ${tag} opened with dtilt (won neutral), opponent at 122% — 3 hits for 26% and took the stock at 148%: dtilt x2, dsmash`,
