@@ -8,7 +8,9 @@ on:
 permissions:
   contents: read
 
-concurrency: magi-release-1.19.0
+concurrency:
+  group: magi-release-1.19.0
+  cancel-in-progress: true
 
 jobs:
   ci:
@@ -154,5 +156,5 @@ jobs:
           test "$(gh api repos/Bloodshed-Rain/TheMAGI/commits/main --jq .sha)" = "ad0a330d2f5494536ca20c5986f1927269f2ae99"
           test -s artifacts/MAGI-Setup-1.19.0.exe
           test -s artifacts/MAGI-1.19.0.exe
-          for file in artifacts/latest{,-linux,-mac}.yml; do grep -q '^version: 1\.19\.0 "$file"; done
+          for file in artifacts/latest{,-linux,-mac}.yml; do tr -d '\r' < "$file" | grep -Fxq 'version: 1.19.0'; done
           gh release create v1.19.0 artifacts/* --repo Bloodshed-Rain/TheMAGI --target ad0a330d2f5494536ca20c5986f1927269f2ae99 --title 'MAGI 1.19.0' --notes-file docs/releases/v1.19.0.md --latest
